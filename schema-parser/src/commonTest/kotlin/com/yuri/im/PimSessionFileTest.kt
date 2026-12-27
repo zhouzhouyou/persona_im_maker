@@ -27,6 +27,16 @@ class PimSessionFileTest {
         assertFalse(manifest.contains("base64"))
     }
 
+    @Test fun exportSkipsUnusedImagesAndChecksReferencedIds() {
+        val unused = ImageAsset.fromBytes("unused", png)
+        val original = session()
+        val extra = original.copy(images = original.images + (unused.id to unused))
+        assertContentEquals(PimSessionFile.encode(original), PimSessionFile.encode(extra))
+        assertFailsWith<IllegalArgumentException> {
+            PimSessionFile.encode(original.copy(images = mapOf(image.id to unused)))
+        }
+    }
+
     @Test fun missingResourceAndInvalidMetadataAreRejected() {
         val entries = StoredZip.decode(PimSessionFile.encode(session()))
         assertFailsWith<IllegalArgumentException> { PimSessionFile.decode(StoredZip.encode(entries - "images/photo.png")) }

@@ -88,28 +88,22 @@ never extracted onto the filesystem.
 
 ## Build and Compose versions
 
-Compose Multiplatform is pinned to **1.12.1**, the latest stable release checked
-on October 5, 2026. Kotlin and the Compose compiler plugin share version
-**2.4.10**, satisfying the
-[Kotlin 2.3.20 minimum for Compose's JS/Wasm targets](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.11.0).
-Gradle **9.3.1** and Android Gradle Plugin **9.1.1** are required for the Android
-dependency set. The Compose Android artifacts require AGP 9.1.0 or newer and
-`compileSdk` 37. `targetSdk` remains 36 and `minSdk` remains 24.
+[Compose Multiplatform 1.13.0](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.13.0)
+requires Kotlin 2.4.20 or newer for JS and Wasm. Kotlin and the Compose compiler
+plugin use **2.4.21**. The project uses Material3 **1.13.0**, Adaptive **1.3.0**
+and Compose Hot Reload **1.3.0**.
 
-Material3 and Adaptive are versioned independently of the Compose plugin.
-This project uses the components listed in the
-[Compose 1.12.1 release notes](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.12.1):
-Material3 **1.12.0-alpha03** and Adaptive **1.3.0-rc01**. These two components
-remain prereleases. Compose Hot Reload uses **1.2.0**, bundled with the 1.12 line.
+Gradle **9.3.1** and Android Gradle Plugin **9.1.1** build against Android SDK
+**37.1**. `targetSdk` remains 36 and `minSdk` remains 24.
 
 Use JDK 21 to run Gradle and package the desktop app. Android builds additionally
-require Android SDK Platform 37.0 and Build Tools 36.0.0, configured through
+require Android SDK Platform 37.1 and Build Tools 36.0.0, configured through
 `ANDROID_HOME` or `local.properties`. Google provides the
 [official command-line tools](https://developer.android.com/studio#command-tools).
 Use the included Android CLI to install the required packages:
 
 ```sh
-android sdk install 'platforms/android-37.0'
+android sdk install 'platforms/android-37.1'
 android sdk install 'build-tools/36.0.0'
 android sdk install 'platform-tools'
 ```
@@ -131,8 +125,13 @@ Android resources, and host tests are enabled. Android-specific `actual`
 implementations remain in the shared modules. Select `androidApp` in Android
 Studio's run configuration; desktop and web commands still use `composeApp`.
 
-The upgrade also adapts Navigation3's `NavDisplay.sceneStrategies` list and
-Material3's `DropdownMenuItem.selectedLeadingIcon` parameter.
+The background selector uses Material3's `SelectableDropdownMenuItem`. Layout
+selection uses `currentWindowAdaptiveInfoV2` with the medium-width breakpoint.
+AGP 9.1.1 reports that it was tested through SDK 37.0. The 37.1 SDK is required
+by Compose UI 1.13.0.
+
+Validation for Compose 1.13.0 on December 27, 2026 with JDK 21 included JVM
+tests, JS and Wasm compilation, and Android debug APK assembly.
 
 Validation on October 5, 2026 with Temurin JDK 21.0.12.1:
 

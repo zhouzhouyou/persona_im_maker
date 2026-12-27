@@ -31,13 +31,11 @@ import kotlin.random.Random
  */
 @Composable
 fun BackgroundParticles(particle: BackgroundParticle, modifier: Modifier = Modifier) {
-    val state = remember { ParticlesState() }
-    state.particle = particle
-
-    if (particle == BackgroundParticle.NONE) return
-
-    val frameTimeMillis by rememberFrameTimeMillis()
     val particlePaths = rememberParticlePaths(particle)
+    if (particlePaths.isEmpty()) return
+
+    val state = remember(particle) { ParticlesState(particle) }
+    val frameTimeMillis by rememberFrameTimeMillis()
 
     Canvas(modifier = modifier.fillMaxSize()) {
         state.update(frameTimeMillis, worldSize = size.toDpSize())
@@ -135,7 +133,11 @@ private const val MIN_SPAWN_INTERVAL_MS = 400L
 private const val SPAWN_VARIANCE_MS = 600L
 private val DESPAWN_BUFFER_SIZE = 100.dp
 
-private class ParticlesState {
+// The original sway values are distances per frame at 60 Hz.
+internal fun verticalDisplacement(speed: Dp, sway: Float, deltaSeconds: Float): Dp =
+    (speed.value + sway * 60f).dp * deltaSeconds
+
+private class ParticlesState(private val particle: BackgroundParticle) {
     private var initialized = false
     private val active = ArrayList<Particle>(MAX_PARTICLE_COUNT)
     private val pool = ArrayDeque<Particle>(MAX_PARTICLE_COUNT).apply {
@@ -145,22 +147,13 @@ private class ParticlesState {
     val particles: List<Particle>
         get() = active
 
-    var particle = BackgroundParticle.NONE
-        set(value) {
-            if (field != value) {
-                field = value
-                initialized = false
-                pool.addAll(active)
-                active.clear()
-            }
-        }
-
     private var nextSpawnTime = 0L
     private var lastUpdateTime = 0L
 
     fun update(time: Long, worldSize: DpSize) {
         if (!initialized) {
             repeat(START_PARTICLE_COUNT) { spawnParticle(worldSize, spawnInBounds = true) }
+            lastUpdateTime = time
             initialized = true
         }
 
@@ -178,13 +171,13 @@ private class ParticlesState {
                 particle.x < -DESPAWN_BUFFER_SIZE ||
                 particle.y > worldSize.height + DESPAWN_BUFFER_SIZE
             ) {
-                active.remove(particle)
+                active.removeAt(index)
                 pool.add(particle)
             } else {
                 with(particle) {
                     rotation += rotationSpeed * deltaSeconds
                     x += xSpeed * deltaSeconds
-                    y += (period * sin(amplitude * x.value) + (ySpeed.value * deltaSeconds)).dp
+                    y += verticalDisplacement(ySpeed, period * sin(amplitude * x.value), deltaSeconds)
                 }
             }
         }

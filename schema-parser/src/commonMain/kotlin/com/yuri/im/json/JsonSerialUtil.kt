@@ -8,7 +8,6 @@ import com.yuri.im.json.model.JsonMessageSender
 import com.yuri.im.json.model.JsonMessageSenderSelf
 import com.yuri.im.json.model.JsonStandardMessageSender
 import com.yuri.im.json.model.JsonStandardMessageSenderSerializer
-import com.yuri.im.json.model.toDto
 import com.yuri.im.json.model.toJsonMessageSender
 import com.yuri.im.json.model.toMessageSender
 import com.yuri.im.schema.BuildInCustomMessageSender
@@ -39,11 +38,7 @@ object JsonSerialUtil {
         return jsonChatSession.toModel(resources)
     }
 
-    internal fun toManifest(chatSession: ChatSession): String {
-        val jsonChatSession = chatSession.toDto()
-
-        return json.encodeToString(jsonChatSession)
-    }
+    internal fun toManifest(session: JsonChatSession): String = json.encodeToString(session)
 
     fun fromJsonToMessageSenderList(jsonString: String): List<MessageSender> {
         val jsonMessageSenderList = json.decodeFromString(ListSerializer(JsonMessageSender.serializer()), jsonString)

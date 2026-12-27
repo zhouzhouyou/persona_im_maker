@@ -59,9 +59,6 @@ fun Avatar(entry: Entry) {
                       }
               )
           }
-          else -> {
-
-          }
       }
 
   }

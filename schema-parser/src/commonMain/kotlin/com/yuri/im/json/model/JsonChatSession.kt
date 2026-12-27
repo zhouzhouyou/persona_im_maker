@@ -19,13 +19,20 @@ internal data class JsonChatSession(
         val assets = images.associate { it.id to it.toModel(requireNotNull(resources[it.path]) { "Missing image resource: ${it.id}" }) }
         require(resources.keys == images.map { it.path }.toSet()) { "Unexpected resource entries" }
         val content = messages.map { it.toModel() }
-        require(content.filterIsInstance<ImageMessage>().all { it.imageId in assets }) { "Missing image reference" }
+        require(content.all { it !is ImageMessage || it.imageId in assets }) { "Missing image reference" }
         return ChatSession(sessionID, alias, content, backgroundParticle.toModel(), assets)
     }
 }
 internal fun ChatSession.toDto(): JsonChatSession {
-    val referenced = messages.filterIsInstance<ImageMessage>().map { it.imageId }.toSet()
-    require(referenced.all { it in images }) { "Missing image reference" }
-    val assets = referenced.map { id -> requireNotNull(images[id]).validate().also { require(it.id == id) } }
-    return JsonChatSession(sessionID, alias, messages.map { it.toDto() }, backgroundParticle.toDto(), formatVersion = 1, images = assets.map { it.toDto() })
+    val referenced = linkedSetOf<String>()
+    val content = messages.map { message ->
+        if (message is ImageMessage) referenced.add(message.imageId)
+        message.toDto()
+    }
+    val assets = referenced.map { id ->
+        val image = requireNotNull(images[id]) { "Missing image reference" }
+        require(image.id == id) { "Mismatched image ID" }
+        image.validate().toDto()
+    }
+    return JsonChatSession(sessionID, alias, content, backgroundParticle.toDto(), formatVersion = 1, images = assets)
 }
