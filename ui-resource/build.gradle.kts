@@ -36,7 +36,11 @@ kotlin {
 
     android {
         namespace = "com.yuri.persona_im_maker.ui_resource"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -73,9 +77,6 @@ kotlin {
 
 kotlin {
     sourceSets {
-        jvmTest.dependencies {
-            implementation(compose.desktop.currentOs)
-        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }

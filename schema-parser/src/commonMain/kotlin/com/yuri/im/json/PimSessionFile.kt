@@ -1,7 +1,7 @@
 package com.yuri.im.json
 
+import com.yuri.im.json.model.toDto
 import com.yuri.im.schema.ChatSession
-import com.yuri.im.schema.ImageMessage
 
 /** Version 1 .pim: a bounded ZIP with STORE entries, session.json and binary images. */
 object PimSessionFile {
@@ -10,14 +10,13 @@ object PimSessionFile {
     private const val MAX_MANIFEST = 1024 * 1024
 
     fun encode(session: ChatSession): ByteArray {
-        val manifest = JsonSerialUtil.toManifest(session).encodeToByteArray()
+        val dto = session.toDto()
+        require(dto.images.size <= MAX_IMAGES) { "Too many images" }
+        val manifest = JsonSerialUtil.toManifest(dto).encodeToByteArray()
         require(manifest.size <= MAX_MANIFEST) { "Session manifest is too large" }
-        val resources = session.messages.filterIsInstance<ImageMessage>().map { it.imageId }.distinct()
-        require(resources.size <= MAX_IMAGES) { "Too many images" }
         val entries = linkedMapOf("session.json" to manifest)
-        resources.forEach { id ->
-            val image = requireNotNull(session.images[id]).validate()
-            entries["images/$id.${if (image.mimeType == "image/png") "png" else "jpg"}"] = image.bytes
+        dto.images.forEach { image ->
+            entries[image.path] = session.images.getValue(image.id).bytes
         }
         return StoredZip.encode(entries)
     }
@@ -42,7 +41,8 @@ internal object StoredZip {
         for (byte in bytes) crc = (crc ushr 8) xor crcTable[(crc xor byte.toInt()) and 255]
         return crc.inv()
     }
-    private fun validPath(name: String) = name == "session.json" || name.matches(Regex("images/[A-Za-z0-9_-]{1,80}\\.(png|jpg)"))
+    private val imagePath = Regex("images/[A-Za-z0-9_-]{1,80}\\.(png|jpg)")
+    private fun validPath(name: String) = name == "session.json" || imagePath.matches(name)
 
     fun encode(entries: Map<String, ByteArray>): ByteArray {
         require(entries.size <= PimSessionFile.MAX_IMAGES + 1 && entries.keys.all(::validPath)) { "Invalid ZIP entries" }

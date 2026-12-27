@@ -10,7 +10,7 @@ data class ImageInfo(val mimeType: String, val width: Int, val height: Int, val 
 /** Binary resource. Equality compares content, including image bytes. */
 class ImageAsset(val id: String, val mimeType: String, val width: Int, val height: Int, val bytes: ByteArray) {
     fun validate(): ImageAsset {
-        require(id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid image ID" }
+        require(validId.matches(id)) { "Invalid image ID" }
         val info = inspect(bytes)
         require(info.mimeType == mimeType && info.width == width && info.height == height) { "Image metadata does not match its contents" }
         return this
@@ -20,14 +20,16 @@ class ImageAsset(val id: String, val mimeType: String, val width: Int, val heigh
     override fun hashCode(): Int = 31 * (31 * (31 * id.hashCode() + mimeType.hashCode()) + width) + height + bytes.contentHashCode()
 
     companion object {
+        private val validId = Regex("[A-Za-z0-9_-]{1,80}")
         const val MAX_BYTES = 25 * 1024 * 1024
         const val MAX_SESSION_BYTES = 100 * 1024 * 1024
         const val MAX_RESOURCES = 256
         const val MAX_PIXELS = 32_000_000L
         const val DISPLAY_EDGE = 2048
         fun fromBytes(id: String, bytes: ByteArray): ImageAsset {
+            require(validId.matches(id)) { "Invalid image ID" }
             val info = inspect(bytes)
-            return ImageAsset(id, info.mimeType, info.width, info.height, bytes).validate()
+            return ImageAsset(id, info.mimeType, info.width, info.height, bytes)
         }
         fun inspect(bytes: ByteArray): ImageInfo {
             require(bytes.size in 1..MAX_BYTES) { "Image exceeds 25 MB or is empty" }

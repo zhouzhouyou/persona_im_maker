@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package com.yuri.persona_im_maker.chat.session.editor.ui
 
 import io.github.vinceglb.filekit.utils.toJsArray

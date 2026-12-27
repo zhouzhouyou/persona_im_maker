@@ -2,9 +2,6 @@ package com.yuri.persona_im_maker.chat.session.editor.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,30 +22,8 @@ internal fun BackgroundParticleSelector(
 ) {
     val currentString = stringResource(getBackgroundParticleName(current))
 
-    val options = BackgroundParticle.entries.filterNot { it == BackgroundParticle.UNKNOWN }
-    val optionStrings = options.associateWith {
-        stringResource(getBackgroundParticleName(it))
-    }
+    val options = remember { BackgroundParticle.entries.filterNot { it == BackgroundParticle.UNKNOWN } }
     var expanded by remember { mutableStateOf(false) }
-
-    // fixme: rememberTextFieldState will cause following error:
-    // Uncaught ClassCastException: Cannot cast instance of <unknown> to kotlin.Int: incompatible types
-    //    at kotlin.createJsError (persona_im_maker-composeApp.uninstantiated.mjs:27:1)
-    //    at <persona_im_maker:composeApp>.kotlin.createJsError__externalAdapter (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.Throwable.<init> (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.Throwable.<init> (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.Exception.<init> (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.RuntimeException.<init> (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.ClassCastException.<init> (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.kotlin.wasm.internal.THROW_CCE_WITH_INFO (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.androidx.compose.foundation.text.input.<no name provided>.restore (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    //    at <persona_im_maker:composeApp>.androidx.compose.foundation.text.input.<no name provided>.restore (NATIVE_IMPLEMENTATIONS.kt:1:1)
-    val textFieldState = TextFieldState(currentString)
-
-    LaunchedEffect(current) {
-        println("LaunchedEffect current: $currentString")
-        textFieldState.setTextAndPlaceCursorAtEnd(optionStrings[current]!!)
-    }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -60,9 +35,10 @@ internal fun BackgroundParticleSelector(
             // expanding/collapsing the menu on click. A read-only text field has
             // the anchor type `PrimaryNotEditable`.
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            state = textFieldState,
+            value = currentString,
+            onValueChange = {},
             readOnly = true,
-            lineLimits = TextFieldLineLimits.SingleLine,
+            singleLine = true,
             label = { Text(stringResource(ChatSessionRes.string.background_particle)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors = ExposedDropdownMenuDefaults.textFieldColors(),
@@ -77,7 +53,7 @@ internal fun BackgroundParticleSelector(
         ) {
             val optionCount = options.size
             options.forEachIndexed { index, option ->
-                DropdownMenuItem(
+                SelectableDropdownMenuItem(
                     shapes = MenuDefaults.itemShape(index, optionCount),
                     text = {
                         Text(
@@ -87,6 +63,7 @@ internal fun BackgroundParticleSelector(
                     },
                     selected = current == option,
                     onClick = {
+                        expanded = false
                         select(option)
                     },
                     selectedLeadingIcon = { Icon(MyIconPack.Check, contentDescription = null) },
