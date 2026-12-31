@@ -21,8 +21,8 @@ There is currently no iOS target.
 | `utils` | Platform clipboard and application utilities |
 
 The editor keeps sessions in `TemporaryMemoryCache`. Favorite senders persist
-through Multiplatform Settings. The session management route and custom avatar
-lookup are unfinished. JSON conversion supports custom senders.
+through Multiplatform Settings. The feed editor keeps a separate in-memory project.
+JSON supports custom senders, but custom avatar lookup is unfinished.
 
 ## Build and Compose versions
 

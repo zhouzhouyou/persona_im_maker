@@ -16,6 +16,10 @@ Ann: See you at four!
 
 Tap a message to edit it. Use **＋** to add a message, send an image or create reply choices for yourself.
 
+## Build a feed
+
+Open **Edit feed**. Tap **＋** to create a chat or use **⋮** to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages. The **⋮** menu saves the whole feed as a `.piml` file or exports a screenshot, a feed animation or a video with all chats.
+
 ## Play and share
 
 Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Tap the speed button to change the pace.

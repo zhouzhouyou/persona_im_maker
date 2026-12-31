@@ -108,3 +108,17 @@ Base64 session compatibility is maintained. CRC checks, bounded entry counts,
 1 MiB manifest/100 MiB package limits, safe paths, duplicate IDs/paths and exact
 resource references are checked before applying imported data. ZIP paths are
 never extracted onto the filesystem.
+
+## Feed projects (.piml)
+
+A version 1 feed is a STORE ZIP containing `feed.json` and one standalone
+`sessions/<index>.pim` per row. The manifest stores the feed name, background
+and ordered list of paths, portraits, summaries, dates, weekdays and initial
+statuses. The same 100 MiB ZIP and 1 MiB manifest limits apply to the whole
+project. Import validates all references and images before replacing the feed.
+
+Opening a chat marks it read. Leaving a question unanswered shows HOLD and
+reopening the chat resumes the question. Starting a new preview restores the
+authored statuses. The PNG captures the first screen. The list movie scrolls
+through the entries. The full movie visits each nonempty chat in order and
+returns to the list after each one. Choose all replies before recording.

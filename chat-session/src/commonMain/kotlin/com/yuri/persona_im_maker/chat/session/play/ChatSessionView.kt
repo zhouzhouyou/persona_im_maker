@@ -37,11 +37,9 @@ import com.yuri.im.ui.resource.MyResourcePack
 fun ChatSessionView(
     chatSession: ChatSession,
     navBack: () -> Unit,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    transcriptState: codes.chrishorner.personasns.TranscriptState = rememberTranscriptState(chatSession),
 ) {
-    val transcriptState = rememberTranscriptState(
-        chatSession
-    )
 
     val focusRequester = remember { FocusRequester() }
     var auto by remember(chatSession) { mutableStateOf(false) }
@@ -67,8 +65,8 @@ fun ChatSessionView(
     )
 
     LaunchedEffect(transcriptState) {
-        transcriptState.advance()
-        if (chatSession.messages.firstOrNull() !is ReplyOptions) focusRequester.requestFocus()
+        if (transcriptState.entries.isEmpty()) transcriptState.advance()
+        if (transcriptState.entries.lastOrNull()?.message !is ReplyOptions) focusRequester.requestFocus()
     }
 
     Box(Modifier.fillMaxSize()) {

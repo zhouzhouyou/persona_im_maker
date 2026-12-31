@@ -67,26 +67,7 @@ internal fun setLineSpeaker(input: TextFieldValue, name: String, names: Map<Stri
 @Composable
 internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, append: (List<ChatMessage>) -> Unit) {
     var input by remember { mutableStateOf(TextFieldValue()) }
-    val labels = senders.distinct().associateWith {
-        val name = ResourceUtil.getSenderStringResource(it)
-        if (it == BuildInCustomMessageSender.CUSTOM_SENDER_MOROGAN_HUMAN) "$name (2)" else name
-    }
-    val names = remember(labels) {
-        buildMap {
-            listOf("我", "自己", "me").forEach { put(it, MessageSenderSelf) }
-            StandardMessageSender.entries.forEach { put(it.name.removePrefix("SENDER_").lowercase(), it) }
-            put("坂本龙司", StandardMessageSender.SENDER_RYUJI)
-            put("高卷杏", StandardMessageSender.SENDER_ANN)
-            put("龙司", StandardMessageSender.SENDER_RYUJI)
-            put("杏", StandardMessageSender.SENDER_ANN)
-            put("双叶", StandardMessageSender.SENDER_FUTABA)
-            put("佑介", StandardMessageSender.SENDER_YUSUKE)
-            put("真", StandardMessageSender.SENDER_MAKOTO)
-            put("春", StandardMessageSender.SENDER_HARU)
-            put("摩尔加纳", BuildInCustomMessageSender.CUSTOM_SENDER_MOROGAN)
-            labels.forEach { (sender, name) -> put(name.lowercase(), sender) }
-        }
-    }
+    val (labels, names) = senderDirectory(senders)
     val result = remember(input.text, names) { parseScript(input.text, names) }
     val focus = remember { FocusRequester() }
     var picking by remember { mutableStateOf(false) }
@@ -127,35 +108,68 @@ internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, appe
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(ChatSessionRes.string.btn_cancel)) } }
     )
-    if (picking) {
-        var query by remember { mutableStateOf("") }
-        val matches = remember(query, names) { matchingSenders(query, names) }
-        val visible = labels.keys.filter { it in matches }
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text(stringResource(ChatSessionRes.string.script_roles)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(ChatSessionRes.string.script_search)) }
-                    )
-                    Box(Modifier.fillMaxWidth().height(360.dp)) {
-                        if (visible.isEmpty()) {
-                            Text(stringResource(ChatSessionRes.string.script_no_results))
-                        } else key(query) {
-                            LazyVerticalGrid(GridCells.Adaptive(80.dp)) {
-                                items(visible) { sender ->
-                                    SenderDisplay(sender, Modifier.clickable { choose(sender) }, PaddingValues(4.dp))
-                                }
+    if (picking) SenderSearch(labels, names, { picking = false }, ::choose)
+}
+
+@Composable
+internal fun SenderSearch(
+    labels: Map<MessageSender, String>,
+    names: Map<String, MessageSender>,
+    dismiss: () -> Unit,
+    choose: (MessageSender) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val matches = remember(query, names) { matchingSenders(query, names) }
+    val visible = labels.keys.filter { it in matches }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(ChatSessionRes.string.script_roles)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(ChatSessionRes.string.script_search)) }
+                )
+                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    if (visible.isEmpty()) {
+                        Text(stringResource(ChatSessionRes.string.script_no_results))
+                    } else key(query) {
+                        LazyVerticalGrid(GridCells.Adaptive(80.dp)) {
+                            items(visible) { sender ->
+                                SenderDisplay(sender, Modifier.clickable { choose(sender) }, PaddingValues(4.dp))
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { picking = false }) { Text(stringResource(ChatSessionRes.string.btn_cancel)) }
             }
-        )
+        },
+        confirmButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(ChatSessionRes.string.btn_cancel)) }
+        }
+    )
+}
+
+@Composable
+internal fun senderDirectory(senders: List<MessageSender>): Pair<Map<MessageSender, String>, Map<String, MessageSender>> {
+    val labels = senders.distinct().associateWith {
+        val name = ResourceUtil.getSenderStringResource(it)
+        if (it == BuildInCustomMessageSender.CUSTOM_SENDER_MOROGAN_HUMAN) "$name (2)" else name
     }
+    val names = remember(labels) {
+        buildMap {
+            listOf("我", "自己", "me").forEach { put(it, MessageSenderSelf) }
+            StandardMessageSender.entries.forEach { put(it.name.removePrefix("SENDER_").lowercase(), it) }
+            put("坂本龙司", StandardMessageSender.SENDER_RYUJI)
+            put("高卷杏", StandardMessageSender.SENDER_ANN)
+            put("龙司", StandardMessageSender.SENDER_RYUJI)
+            put("杏", StandardMessageSender.SENDER_ANN)
+            put("双叶", StandardMessageSender.SENDER_FUTABA)
+            put("佑介", StandardMessageSender.SENDER_YUSUKE)
+            put("真", StandardMessageSender.SENDER_MAKOTO)
+            put("春", StandardMessageSender.SENDER_HARU)
+            put("摩尔加纳", BuildInCustomMessageSender.CUSTOM_SENDER_MOROGAN)
+            labels.forEach { (sender, name) -> put(name.lowercase(), sender) }
+        }
+    }
+    return labels to names
 }

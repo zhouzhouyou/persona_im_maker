@@ -70,7 +70,7 @@ data class LineCoordinates(
  * over time.
  */
 @Stable
-class TranscriptState internal constructor(
+class TranscriptState(
     private val chatSession: ChatSession,
     private val density: Density,
     private val coroutineScope: CoroutineScope,
