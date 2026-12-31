@@ -3,6 +3,9 @@ package codes.chrishorner.personasns
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
@@ -32,7 +35,28 @@ import androidx.compose.foundation.gestures.scrollBy
  * Scrollable list of messages - including the background line connecting each entry.
  */
 @Composable
-fun Transcript(entries: List<Entry>, modifier: Modifier = Modifier, selectOption: (Int) -> Unit) {
+fun Transcript(
+    entries: List<Entry>,
+    modifier: Modifier = Modifier,
+    fullWidthPx: Int? = null,
+    includeInsets: Boolean = true,
+    replyChoices: Map<Int, Int> = emptyMap(),
+    selectOption: ((Int) -> Unit)?,
+) {
+  val padding = if (includeInsets) WindowInsets.systemBars
+      .add(WindowInsets(top = 100.dp, bottom = 100.dp)).asPaddingValues()
+      else PaddingValues(vertical = 100.dp)
+  val spacing = Arrangement.spacedBy(TranscriptSizes.EntrySpacing)
+  if (fullWidthPx != null) {
+      Column(modifier.padding(padding), verticalArrangement = spacing) {
+          entries.forEachIndexed { index, entry ->
+              TranscriptRow(entry, entries.getOrNull(index + 1), fullWidthPx, replyChoices[index], selectOption)
+          }
+          TypingIndicator()
+      }
+      return
+  }
+
   val listState = rememberLazyListState()
   val totalItemCount by remember { derivedStateOf { listState.layoutInfo.totalItemsCount } }
 
@@ -64,11 +88,9 @@ fun Transcript(entries: List<Entry>, modifier: Modifier = Modifier, selectOption
 
   var globalWidth by remember { mutableStateOf(0) }
   LazyColumn(
-    verticalArrangement = Arrangement.spacedBy(TranscriptSizes.EntrySpacing),
+    verticalArrangement = spacing,
     state = listState,
-    contentPadding = WindowInsets.systemBars
-      .add(WindowInsets(top = 100.dp, bottom = 100.dp))
-      .asPaddingValues(),
+    contentPadding = padding,
     modifier = Modifier.fillMaxSize().onGloballyPositioned {
         globalWidth = it.size.width
     }.then(modifier)
@@ -76,29 +98,23 @@ fun Transcript(entries: List<Entry>, modifier: Modifier = Modifier, selectOption
     itemsIndexed(
       items = entries,
     ) { index, entry ->
-        when (entry.message) {
-            is ImageMessage -> ImageEntry(entry, Modifier.drawConnectingLine(entry, entries.getOrNull(index + 1), globalWidth))
-            is PlainText, is ReplyOptions -> {
-                Reply(
-                    entry = entry,
-                    modifier = Modifier.drawConnectingLine(entry, entries.getOrNull(index + 1), globalWidth),
-                    selectOption = selectOption
-                )
-            }
-            is ReceiveMessage -> {
-                Entry(
-                    entry,
-                    modifier = Modifier.drawConnectingLine(entry, entries.getOrNull(index + 1), globalWidth)
-                )
-            }
-            else -> {
-                // fixme: remove
-            }
-        }
+        TranscriptRow(entry, entries.getOrNull(index + 1), globalWidth, replyChoices[index], selectOption)
     }
 
     item {
       TypingIndicator()
     }
   }
+}
+
+
+@Composable
+private fun TranscriptRow(entry: Entry, next: Entry?, width: Int, choice: Int?, selectOption: ((Int) -> Unit)?) {
+    val modifier = Modifier.drawConnectingLine(entry, next, width)
+    when (entry.message) {
+        is ImageMessage -> ImageEntry(entry, modifier)
+        is PlainText, is ReplyOptions -> Reply(entry, modifier, choice, selectOption)
+        is ReceiveMessage -> Entry(entry, modifier)
+        else -> Unit
+    }
 }

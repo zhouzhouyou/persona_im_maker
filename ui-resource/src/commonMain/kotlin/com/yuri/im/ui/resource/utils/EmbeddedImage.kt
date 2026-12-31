@@ -41,8 +41,15 @@ private object ImageCache {
     }
 }
 
+/** Export supplies decoded images before the first frame to avoid capturing a loading label. */
+val LocalPreparedImages = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
+
 @Composable
 fun EmbeddedImage(asset: ImageAsset, description: String?, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
+    LocalPreparedImages.current[asset.id]?.let {
+        Image(it, description, modifier, contentScale = ContentScale.Fit)
+        return
+    }
     val bitmap by produceState<Result<ImageBitmap>?>(null, asset, thumbnail) {
         value = withContext(Dispatchers.Default) { ImageCache.get(asset, thumbnail) }
     }

@@ -55,6 +55,7 @@ enum class PlaybackLayout { AUTO, FULL_SCREEN }
 data class ChatSessionDisplay(
     val sessionID: String,
     val layout: PlaybackLayout = PlaybackLayout.AUTO,
+    val startIndex: Int = 0,
 ) : ChatSessionNavRoute
 
 private val config = SavedStateConfiguration {
@@ -72,6 +73,7 @@ private val config = SavedStateConfiguration {
 @Composable
 fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute = ChatSessionCreate) {
     val chatSessionRepo = TemporaryMemoryCache
+    var revision by remember { mutableIntStateOf(0) }
 
     val backStack = rememberNavBackStack(config, startDestination)
     val twoPaneStrategy = rememberTwoPaneSceneStrategy<NavKey>(
@@ -92,7 +94,10 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
             ) {
                 ChatSessionEditorView(
                     viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo) },
-                    navToPlay = { id, layout -> backStack.addSessionDisplayRoute(id, layout) },
+                    navToPlay = { id, layout, start ->
+                        revision++
+                        backStack.addSessionDisplayRoute(id, layout, start)
+                    },
                     back = { backStack.removeLastOrNull() }
                 )
             }
@@ -102,11 +107,11 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
             ) {
                 val chatSessionDisplay: ChatSessionDisplay = it
 
-                ChatDisplayWrapper(
-                    chatSessionRepo = chatSessionRepo,
-                    chatSessionID = chatSessionDisplay.sessionID,
-                    navBack = { backStack.removeLastOrNull() }
-                )
+                key(chatSessionDisplay, revision) {
+                    ChatDisplayWrapper(chatSessionRepo, chatSessionDisplay.sessionID, chatSessionDisplay.startIndex) {
+                        backStack.removeLastOrNull()
+                    }
+                }
             }
 
             entry<ChatSessionEdit>(
@@ -115,15 +120,18 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
                 val chatSessionEdit: ChatSessionEdit = it
                 ChatSessionEditorView(
                     viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo, chatSessionEdit.sessionID) },
-                    navToPlay = { id, layout -> backStack.addSessionDisplayRoute(id, layout) },
+                    navToPlay = { id, layout, start ->
+                        revision++
+                        backStack.addSessionDisplayRoute(id, layout, start)
+                    },
                     back = { backStack.removeLastOrNull() }
                 )
             }
         }
     )
 }
-internal fun NavBackStack<NavKey>.addSessionDisplayRoute(sessionID: String, layout: PlaybackLayout) {
-    val chatSessionDisplayRoute = ChatSessionDisplay(sessionID, layout)
+internal fun NavBackStack<NavKey>.addSessionDisplayRoute(sessionID: String, layout: PlaybackLayout, startIndex: Int = 0) {
+    val chatSessionDisplayRoute = ChatSessionDisplay(sessionID, layout, startIndex)
     // Switching modes from the visible editor replaces playback so Back returns to editing.
     val currentPlayback = lastOrNull() as? ChatSessionDisplay
     if (currentPlayback?.sessionID == sessionID) {
@@ -137,7 +145,7 @@ internal fun NavBackStack<NavKey>.addSessionDisplayRoute(sessionID: String, layo
 
 
 @Composable
-private fun ChatDisplayWrapper(chatSessionRepo: ChatSessionRepo, chatSessionID: String, navBack: () -> Unit) {
+private fun ChatDisplayWrapper(chatSessionRepo: ChatSessionRepo, chatSessionID: String, startIndex: Int, navBack: () -> Unit) {
     var chatSession: TaskState<ChatSession, Unit, Throwable> by remember(chatSessionID) {
         mutableStateOf(ProgressOf(Unit))
     }
@@ -152,7 +160,9 @@ private fun ChatDisplayWrapper(chatSessionRepo: ChatSessionRepo, chatSessionID: 
         }
         is DataOf -> {
             ChatSessionView(
-                chatSession = session.data,
+                chatSession = remember(session.data, startIndex) {
+                    session.data.copy(messages = session.data.messages.drop(startIndex))
+                },
                 navBack = navBack
             )
         }

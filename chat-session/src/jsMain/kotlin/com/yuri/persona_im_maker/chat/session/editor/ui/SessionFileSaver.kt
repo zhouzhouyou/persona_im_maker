@@ -11,9 +11,9 @@ import org.w3c.files.File
 import org.w3c.files.FilePropertyBag
 
 @OptIn(ExperimentalWasmJsInterop::class)
-internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String): Boolean {
-    val filename = "$suggestedName.pim"
-    val file = File(bytes.toBitsArray(), filename, FilePropertyBag(type = "application/zip"))
+internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String, extension: String): Boolean {
+    val filename = "$suggestedName.$extension"
+    val file = File(bytes.toBitsArray(), filename, FilePropertyBag(type = exportMime(extension)))
     if (!sessionSaveUsesDownload()) return saveWithPicker(file, filename).await()
     val url = URL.createObjectURL(file)
     val anchor = document.createElement("a") as HTMLAnchorElement
@@ -31,7 +31,7 @@ internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: Str
 internal actual fun sessionSaveUsesDownload(): Boolean = js("!(window.isSecureContext && typeof window.showSaveFilePicker === 'function')")
 
 private fun saveWithPicker(file: File, filename: String): Promise<Boolean> = js("""(function(file, filename) {
-    return window.showSaveFilePicker({suggestedName: filename, types: [{description: 'Persona session', accept: {'application/zip': ['.pim']}}]})
+    return window.showSaveFilePicker({suggestedName: filename, types: [{description: filename, accept: Object.fromEntries([[file.type, [filename.slice(filename.lastIndexOf('.'))]]])}]})
         .then(function(handle) { return handle.createWritable(); })
         .then(function(stream) {
             return stream.write(file).then(function() { return stream.close(); }).then(function() { return true; })

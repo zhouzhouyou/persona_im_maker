@@ -6,10 +6,10 @@ import io.github.vinceglb.filekit.write
 
 internal actual fun sessionSaveUsesDownload(): Boolean = false
 
-internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String): Boolean {
+internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String, extension: String): Boolean {
     // FileKit uses SAF CreateDocument; write() opens the returned content URI
     // through ContentResolver, including truncation when overwriting a document.
-    val file = FileKit.openFileSaver(suggestedName = suggestedName, extension = "pim") ?: return false
+    val file = FileKit.openFileSaver(suggestedName = suggestedName, extension = extension) ?: return false
     file.write(bytes)
     return true
 }

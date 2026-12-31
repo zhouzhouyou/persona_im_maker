@@ -39,6 +39,8 @@ import com.yuri.im.schema.ReplyOptions
 import com.yuri.im.ui.resource.icon.MyIconPack
 import com.yuri.im.ui.resource.icon.myiconpack.Delete
 import com.yuri.im.ui.resource.icon.myiconpack.Edit
+import com.yuri.im.ui.resource.icon.myiconpack.Play
+import com.yuri.persona_im_maker.chat.session.play_here
 import com.yuri.im.ui.resource.utils.ResourceUtil
 import com.yuri.persona_im_maker.chat.session.ChatSessionRes
 import com.yuri.persona_im_maker.chat.session.btn_delete
@@ -58,10 +60,11 @@ fun ChatMessageList(
     isManagementMode: Boolean,
     onDelete: (ChatSessionEntry) -> Unit,
     onEdit: (ChatSessionEntry) -> Unit,
+    onPlay: (ChatSessionEntry) -> Unit,
     onMove: (Int, Int) -> Unit
 ) {
     val reorderableLazyListState = rememberReorderableLazyListState(listState()) { from, to ->
-        onMove(from.index, to.index)
+        onMove(from.key as Int, to.key as Int)
     }
 
     LazyColumn(
@@ -78,6 +81,7 @@ fun ChatMessageList(
                     isManagementMode = isManagementMode,
                     scope = this,
                     onDelete = { onDelete(it) },
+                    onPlay = { onPlay(it) },
                     onEdit = { onEdit(it) }
                 )
             }
@@ -92,9 +96,11 @@ fun ChatMessageCard(
     isManagementMode: Boolean,
     scope: ReorderableCollectionItemScope,
     onDelete: () -> Unit,
+    onPlay: () -> Unit,
     onEdit: () -> Unit
 ) {
     Card(
+        onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -166,8 +172,11 @@ fun ChatMessageCard(
             }
 
             Row {
-                IconButton(onClick = onEdit) {
+                if (isManagementMode) IconButton(onClick = onEdit) {
                     Icon(MyIconPack.Edit, contentDescription = stringResource(ChatSessionRes.string.btn_edit))
+                }
+                if (!isManagementMode) IconButton(onClick = onPlay) {
+                    Icon(MyIconPack.Play, contentDescription = stringResource(ChatSessionRes.string.play_here))
                 }
                 IconButton(onClick = onDelete) {
                     Icon(MyIconPack.Delete, contentDescription = stringResource(ChatSessionRes.string.btn_delete))

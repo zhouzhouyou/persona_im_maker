@@ -8,7 +8,6 @@ import com.yuri.im.schema.*
 import com.yuri.persona.im.task.state.*
 import com.yuri.persona.mvi.*
 import com.yuri.persona_im_maker.chat.session.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.jetbrains.compose.resources.getString
@@ -91,11 +90,10 @@ sealed interface ChatSessionEditorUIEvent : UIEvent {
 
     data class MoveEntry(
         val id: Int,
-        val startIndex: Int,
-        val endIndex: Int
+        val targetId: Int
     ) : ChatSessionEditorUIEvent
 
-    data object Save : ChatSessionEditorUIEvent
+    data class Append(val messages: List<ChatMessage>) : ChatSessionEditorUIEvent
 
     data class UpdateFavoriteSender(val senders: List<MessageSender>) : ChatSessionEditorUIEvent
 
@@ -237,17 +235,6 @@ class ChatSessionEditorViewModel(
 
     fun showFileResult(message: String) = toast(message)
 
-    /**
-     * move the entry with id from startIndex to endIndex
-     */
-    private fun List<ChatSessionEntry>.move(id: Int, startIndex: Int, endIndex: Int): List<ChatSessionEntry> {
-        val entry = first { it.id == id }
-        val newEntries = toMutableList()
-        newEntries.removeAt(startIndex)
-        newEntries.add(endIndex, entry)
-        return newEntries
-    }
-
     fun buildChatSession(): ChatSession {
         val chatSession = ChatSession(
             sessionID = state.value.id, // 暂时使用0，后续可以从持久化存储中获取
@@ -260,10 +247,7 @@ class ChatSessionEditorViewModel(
         return chatSession
     }
 
-    fun save() = viewModelScope.launch(Dispatchers.Default) {
-        val chatSession = buildChatSession()
-        chatSessionRepo.add(chatSession)
-    }
+    suspend fun saveForPlayback() = chatSessionRepo.add(buildChatSession())
 
     @OptIn(ExperimentalSerializationApi::class, ExperimentalSettingsApi::class)
     private fun updateFavoriteSenders(senders: List<MessageSender>) {
@@ -328,16 +312,18 @@ class ChatSessionEditorViewModel(
             }
 
             is ChatSessionEditorUIEvent.MoveEntry -> {
-                updateEntries(
-                    state.value.entries.move(
-                        event.id,
-                        event.startIndex,
-                        event.endIndex
-                    )
-                )
+                val current = state.value
+                val reordered = current.entries.moveEntry(event.id, event.targetId)
+                if (reordered !== current.entries) {
+                    sendEvent(ChatSessionEditorViewEvent.UpdateEntries(reordered, current.images))
+                }
             }
 
-            ChatSessionEditorUIEvent.Save -> save()
+            is ChatSessionEditorUIEvent.Append -> sendEvent(
+                ChatSessionEditorViewEvent.UpdateEntries(
+                    state.value.entries + event.messages.map { it.mapToChatSessionEntry() }, state.value.images
+                )
+            )
             is ChatSessionEditorUIEvent.UpdateFavoriteSender -> {
                 updateFavoriteSenders(event.senders)
             }
@@ -370,4 +356,13 @@ class ChatSessionEditorViewModel(
         )
         const val MAX_FAVORITE_SENDERS = 4
     }
+}
+
+/** A drag event may outlive a previous reorder or deletion. Resolve both keys against the current list. */
+internal fun List<ChatSessionEntry>.moveEntry(id: Int, targetId: Int): List<ChatSessionEntry> {
+    if (id == targetId) return this
+    val from = indexOfFirst { it.id == id }
+    val to = indexOfFirst { it.id == targetId }
+    if (from < 0 || to < 0) return this
+    return toMutableList().apply { add(to, removeAt(from)) }
 }

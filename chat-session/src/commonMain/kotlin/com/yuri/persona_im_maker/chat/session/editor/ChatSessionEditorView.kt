@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuri.im.schema.BackgroundParticle
+import com.yuri.im.schema.ChatSession
 import com.yuri.im.schema.BuildInCustomMessageSender
 import com.yuri.im.schema.MessageSenderSelf
 import com.yuri.im.schema.StandardMessageSender
@@ -24,6 +25,7 @@ import com.yuri.persona_im_maker.chat.session.*
 import com.yuri.persona_im_maker.chat.session.editor.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -42,7 +44,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun ChatSessionEditorView(
     model: ChatSessionEditorViewModel,
-    navToPlay: (id: String, layout: PlaybackLayout) -> Unit,
+    navToPlay: (id: String, layout: PlaybackLayout, startIndex: Int) -> Unit,
     back: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -62,6 +64,22 @@ fun ChatSessionEditorView(
     var fileBusy by remember { mutableStateOf(false) }
     var exportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var exportFilename by remember { mutableStateOf("") }
+    var extension by remember { mutableStateOf("pim") }
+    var quick by remember { mutableStateOf(false) }
+    var videoSettings by remember { mutableStateOf<ChatSession?>(null) }
+    var choices by remember(state.entries) { mutableStateOf(emptyMap<Int, Int>()) }
+    var videoSpeed by remember { mutableFloatStateOf(1f) }
+    var pendingVideo by remember { mutableStateOf<MediaRequest?>(null) }
+    var rendering by remember { mutableStateOf<MediaRequest?>(null) }
+    fun play(layout: PlaybackLayout, index: Int) {
+        if (index !in state.entries.indices) return
+        coroutineScope.launch {
+            when (val saved = model.saveForPlayback()) {
+                is DataOf -> navToPlay(state.id, layout, index)
+                is ErrorOf -> model.showFileResult(saved.error.message.orEmpty())
+            }
+        }
+    }
     val filePicker = rememberFilePickerLauncher(type = FileKitType.File(listOf("pim"))) { file ->
         if (file != null && !fileBusy) coroutineScope.launch {
             fileBusy = true
@@ -85,11 +103,11 @@ fun ChatSessionEditorView(
             try {
                 val session = model.buildChatSession()
                 val bytes = withContext(Dispatchers.Default) { PimSessionFile.encode(session) }
-                val filename = session.alias.map { if (it < ' ' || it in "\\/:*?\"<>|") '_' else it }.joinToString("").trim().take(80).ifBlank { "persona-chat" }
-                exportFilename = filename
+                extension = "pim"
+                exportFilename = safeName(session.alias)
                 exportBytes = bytes
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.failed_to_export_session, e.message ?: "")) }
+            catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.media_failed, e.message ?: "")) }
             finally { fileBusy = false }
         }
     }
@@ -124,14 +142,15 @@ fun ChatSessionEditorView(
                     actions = {
                         ChatSessionEditorMenuActions(
                             rowScope = this,
-                            id = state.id,
                             isManagementMode = isManagementMode,
                             updateManagementMode = { isManagementMode = it },
                             sendUIEvent = model::sendUIEvent,
                             updateChatMessageEditScreenState = { dialogState = it },
                             importSessionFile = { if (!fileBusy) filePicker.launch() },
                             exportSessionFile = exportSession,
-                            navToPlay = navToPlay,
+                            onPlay = { play(it, 0) },
+                            onPng = { rendering = MediaRequest(model.buildChatSession(), false, 1f) },
+                            onVideo = { videoSettings = model.buildChatSession() },
                             saveEnabled = state.entries.isNotEmpty(),
                         )
                     }
@@ -156,6 +175,8 @@ fun ChatSessionEditorView(
         ) { paddingValues ->
             ChatSessionEditorContent(
                 paddingValues = paddingValues,
+                quick = { quick = true },
+                playHere = { play(PlaybackLayout.AUTO, state.entries.indexOf(it)) },
                 name = state.name,
                 backgroundParticle = state.backgroundParticle,
                 sendUIEvent = model::sendUIEvent,
@@ -185,36 +206,89 @@ fun ChatSessionEditorView(
         }
     )
 
-    exportBytes?.let { bytes ->
-        val name = exportFilename.trim().removeSuffix(".pim").trim()
+    if (quick) QuickScript(listOf(MessageSenderSelf) + state.favoriteSenders + allSenders, { quick = false }) {
+        val last = state.entries.lastIndex + it.size
+        model.sendUIEvent(ChatSessionEditorUIEvent.Append(it))
+        quick = false
+        coroutineScope.launch {
+            snapshotFlow { entriesLazyListState.layoutInfo.totalItemsCount }.first { it > last }
+            entriesLazyListState.scrollToItem(last)
+        }
+    }
+    videoSettings?.let { session ->
+        VideoSettings(
+            session, videoSpeed, choices,
+            onSpeed = { videoSpeed = it },
+            onChoice = { index, option -> choices = choices + (index to option) },
+            dismiss = { videoSettings = null },
+            render = {
+                videoSettings = null
+                extension = "mov"
+                exportFilename = safeName(it.session.alias)
+                pendingVideo = it
+            },
+        )
+    }
+    rendering?.let { request ->
+        MediaExport(request, cancel = { rendering = null }, failed = {
+            rendering = null
+            model.showFileResult(it)
+        }, videoSaved = {
+            rendering = null
+            coroutineScope.launch { model.showFileResult(getString(ChatSessionRes.string.media_saved)) }
+        }) {
+            rendering = null
+            extension = "png"
+            exportFilename = safeName(request.session.alias)
+            exportBytes = it
+        }
+    }
+
+    if (exportBytes != null || pendingVideo != null) {
+        val bytes = exportBytes
+        val video = pendingVideo
+        fun dismissSave() {
+            exportBytes = null
+            pendingVideo = null
+        }
+        val name = exportFilename.trim().removeSuffix(".$extension").trim()
         val validName = name.isNotEmpty() && name.length <= 80 && name.none { it < ' ' || it in "\\/:*?\"<>|" }
         AlertDialog(
-            onDismissRequest = { exportBytes = null },
-            title = { Text(stringResource(ChatSessionRes.string.export_file_title)) },
+            onDismissRequest = ::dismissSave,
+            title = { Text(stringResource(ChatSessionRes.string.media_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = exportFilename,
                         onValueChange = { exportFilename = it },
                         label = { Text(stringResource(ChatSessionRes.string.export_file_name)) },
-                        suffix = { Text(".pim") },
+                        suffix = { Text(".$extension") },
                         singleLine = true,
                         isError = !validName,
                     )
-                    Text(stringResource(if (sessionSaveUsesDownload()) ChatSessionRes.string.export_download_notice else ChatSessionRes.string.export_save_notice))
+                    Text(stringResource(when {
+                        !sessionSaveUsesDownload() -> ChatSessionRes.string.export_save_notice
+                        video != null -> ChatSessionRes.string.video_download_notice
+                        else -> ChatSessionRes.string.export_download_notice
+                    }))
                 }
             },
-            dismissButton = { TextButton(onClick = { exportBytes = null }) { Text(stringResource(ChatSessionRes.string.export_cancel)) } },
+            dismissButton = { TextButton(onClick = ::dismissSave) { Text(stringResource(ChatSessionRes.string.export_cancel)) } },
             confirmButton = {
                 TextButton(enabled = validName, onClick = {
-                    exportBytes = null
+                    dismissSave()
                     fileBusy = true
                     // Invoke the browser picker in this click's user-activation scope.
                     coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            if (saveSessionFile(bytes, name)) model.showFileResult(getString(ChatSessionRes.string.export_session_success))
+                            if (video != null) {
+                                val destination = pickMovieDestination(name)
+                                if (destination != null) rendering = video.copy(destination = destination)
+                            } else if (saveSessionFile(checkNotNull(bytes), name, extension)) {
+                                model.showFileResult(getString(ChatSessionRes.string.media_saved))
+                            }
                         } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.failed_to_export_session, e.message ?: "")) }
+                        catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.media_failed, e.message ?: "")) }
                         finally { fileBusy = false }
                     }
                 }) { Text(stringResource(if (sessionSaveUsesDownload()) ChatSessionRes.string.export_download_confirm else ChatSessionRes.string.export_save_confirm)) }
@@ -234,7 +308,6 @@ fun ChatSessionEditorView(
 @Composable
 private fun ChatSessionEditorMenuActions(
     rowScope: RowScope,
-    id: String,
     isManagementMode: Boolean,
     updateManagementMode: (Boolean) -> Unit,
     sendUIEvent: (ChatSessionEditorUIEvent) -> Unit,
@@ -242,15 +315,14 @@ private fun ChatSessionEditorMenuActions(
     importSessionFile: () -> Unit,
     exportSessionFile: () -> Unit,
     saveEnabled: Boolean,
-    navToPlay: (String, PlaybackLayout) -> Unit,
+    onPlay: (PlaybackLayout) -> Unit,
+    onPng: () -> Unit,
+    onVideo: () -> Unit,
 ) {
     with(rowScope) {
         PlaybackButton(
             enabled = saveEnabled,
-            onPlay = { layout ->
-                sendUIEvent(ChatSessionEditorUIEvent.Save)
-                navToPlay(id, layout)
-            },
+            onPlay = onPlay,
         )
         IconButton(onClick = {
             updateChatMessageEditScreenState(ChatMessageEditScreenState.New(MessageSenderSelf))
@@ -267,7 +339,12 @@ private fun ChatSessionEditorMenuActions(
         }
 
         MoreMenuActions(
-            listOf(
+            buildList {
+                if (saveEnabled) {
+                    add(MoreMenuAction.Action(ChatSessionRes.string.export_png, onClick = onPng))
+                    add(MoreMenuAction.Action(ChatSessionRes.string.export_mov, onClick = onVideo))
+                }
+            } + listOf(
                 MoreMenuAction.Action(
                     text = ChatSessionRes.string.btn_export,
                     leadingIcon = MyIconPack.Export,
@@ -298,6 +375,8 @@ private fun ChatSessionEditorMenuActions(
 @Composable
 private fun ChatSessionEditorContent(
     paddingValues: PaddingValues,
+    quick: () -> Unit,
+    playHere: (ChatSessionEntry) -> Unit,
     name: String,
     backgroundParticle: BackgroundParticle,
     sendUIEvent: (ChatSessionEditorUIEvent) -> Unit,
@@ -337,12 +416,12 @@ private fun ChatSessionEditorContent(
             }
         }
 
-        Text(
-            text = stringResource(ChatSessionRes.string.list_title_conversations),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(16.dp)
-        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            FilledTonalButton(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
+        }
         ChatMessageList(
+            onPlay = playHere,
             listState = getEntriesLazyListState,
             entries = entries,
             images = images,
@@ -351,10 +430,8 @@ private fun ChatSessionEditorContent(
             onEdit = {
                 updateChatMessageEditDialogState(ChatMessageEditScreenState.Modify(it))
             },
-            onMove = { startIndex, endIndex ->
-                entries.getOrNull(startIndex)?.let {
-                    sendUIEvent(ChatSessionEditorUIEvent.MoveEntry(it.id, startIndex, endIndex))
-                }
+            onMove = { id, targetId ->
+                sendUIEvent(ChatSessionEditorUIEvent.MoveEntry(id, targetId))
             }
         )
     }
@@ -414,3 +491,5 @@ private val allSenders = buildList {
     addAll(StandardMessageSender.entries.filterNot { it == StandardMessageSender.SENDER_UNKNOWN })
     addAll(BuildInCustomMessageSender.entries.filterNot { it == BuildInCustomMessageSender.CUSTOM_SENDER_UNKNOWN })
 }
+
+private fun safeName(alias: String) = alias.map { if (it < ' ' || it in "\\/:*?\"<>|") '_' else it }.joinToString("").trim().take(80).ifBlank { "persona-chat" }

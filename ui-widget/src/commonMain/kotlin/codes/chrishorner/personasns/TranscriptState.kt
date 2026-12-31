@@ -6,7 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +28,7 @@ import com.yuri.im.schema.ChatSession
 import com.yuri.im.schema.EmotionMarker
 import com.yuri.im.schema.ImageAsset
 import com.yuri.im.schema.ImageMessage
+import com.yuri.im.schema.ReplyOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -77,47 +78,63 @@ class TranscriptState internal constructor(
 
     private val messagesState = MessagesState(chatSession)
 
-    /** An associative array of states kept in sync with [messagesState]. */
-    private val entryStates = mutableListOf<EntryState>()
-    private val _entries = mutableStateOf<List<Entry>>(emptyList())
-    val entries: List<Entry> by _entries
+    private val visible = mutableStateListOf<Entry>()
+    private var lastBubble: EntryState? = null
+    val entries: List<Entry> get() = visible.toList()
 
     fun selectOption(index: Int) {
-        advance(index)
+        messagesState.selectOption(index)?.let(::show)
     }
 
-    fun advance(optionIndex: Int = 0) {
-        if (entries.lastOrNull()?.let { it.message is ImageMessage && it.imageProgress.value < 1f } == true) return
-        if (chatSession.messages.isEmpty()) return
-
-        val (popLast, messages) = messagesState.advance(optionIndex)
-
-        // If messages have looped back to the start, clear any saved states so we can start calculating
-        // them again.
-        if (messages.size == 1) entryStates.clear()
-
-        if (popLast) {
-            entryStates.removeLastOrNull()
-        }
-
-        // Add a new EntryState to the collection to match the newly added Message. This state will be
-        // updated on a subsequent call to advance().
-        entryStates += createEntryState(messages.lastIndex, messages.last())
-
-        if (entryStates.size > 1) {
-            // A new message has been added and there's more than 2. Update the previous entry to its
-            // final state.
-            val secondLastIndex = entryStates.lastIndex - 1
-            finalizeEntryState(entryStates[secondLastIndex])
-        }
-
-        _entries.value = entryStates.map { it.toEntry() }
+    fun advance() {
+        if (entries.lastOrNull()?.imageProgress?.value?.let { it < 1f } == true) return
+        messagesState.advance()?.let(::show)
     }
 
-    private fun createEntryState(index: Int, message: ChatMessage): EntryState = with(density) {
+    private fun show(step: MessagesState.AdvanceResult) {
+        if (step.position == 0 && !step.replace) {
+            visible.clear()
+            lastBubble = null
+        }
+        val next = createEntryState(step.position, step.message)
+        // Only the previous bubble's connecting line changes when a new reply is sent.
+        if (step.message !is ReplyOptions) {
+            lastBubble?.let { previous ->
+                finalizeEntryState(previous)
+                visible[previous.position] = previous.toEntry()
+            }
+            lastBubble = next
+        }
+        if (step.replace) visible[step.position] = next.toEntry()
+        else visible.add(next.toEntry())
+    }
+
+    /** Resolve the same line geometry as playback, without launching entrance animations. */
+    fun settledEntries(): List<Entry> {
+        val complete = mutableStateOf(1f)
+        return chatSession.messages.mapIndexed { index, message ->
+            val line = initialLine(message)
+            Entry(
+                message = message,
+                image = (message as? ImageMessage)?.let { chatSession.images.getValue(it.imageId) },
+                lineCoordinates = if (index == chatSession.messages.lastIndex) line else shiftedLine(index, message, line),
+                emotionMarker = message.emotionMarker,
+                lineProgress = complete,
+                avatarBackgroundScale = complete,
+                avatarForegroundScale = complete,
+                messageHorizontalScale = complete,
+                messageVerticalScale = complete,
+                messageTextAlpha = complete,
+                punctuationScale = complete,
+                imageProgress = complete,
+            )
+        }
+    }
+
+    private fun initialLine(message: ChatMessage): LineCoordinates = with(density) {
         val width = randomBetween(MinLineWidth.toPx(), MaxLineWidth.toPx())
 
-        val lineCoordinates = when {
+        when {
             message.fromSelf -> {
                 val leftX = RenMessageCenter.x.toPx() - (width / 2f)
                 val y = RenMessageCenter.y.toPx()
@@ -137,6 +154,9 @@ class TranscriptState internal constructor(
             }
         }
 
+    }
+
+    private fun createEntryState(index: Int, message: ChatMessage): EntryState {
         return EntryState(
             position = index,
             message = message,
@@ -215,26 +235,29 @@ class TranscriptState internal constructor(
                     }
                 }
             },
-            lineCoordinates = lineCoordinates,
+            lineCoordinates = initialLine(message),
         )
     }
 
-    private fun finalizeEntryState(entryState: EntryState) = with(density) {
-        val direction = if (entryState.position % 2 == 0) 1f else -1f
+    private fun shiftedLine(index: Int, message: ChatMessage, line: LineCoordinates) = with(density) {
+        val direction = if (index % 2 == 0) 1f else -1f
         val horizontalShift = when {
-            entryState.position > 0 -> randomBetween(MinLineShift.toPx(), MaxLineShift.toPx()) * direction
+            index > 0 -> randomBetween(MinLineShift.toPx(), MaxLineShift.toPx()) * direction
             else -> 0f
         }
         val horizontalOffset = when {
-            entryState.message.fromSelf -> Offset(0f, 0f)
+            message.fromSelf -> Offset(0f, 0f)
             else -> Offset(horizontalShift, 0f)
         }
 
-        entryState.lineCoordinates = entryState.lineCoordinates.copy(
-            leftPoint = entryState.lineCoordinates.leftPoint + horizontalOffset,
-            rightPoint = entryState.lineCoordinates.rightPoint + horizontalOffset,
+        line.copy(
+            leftPoint = line.leftPoint + horizontalOffset,
+            rightPoint = line.rightPoint + horizontalOffset,
         )
+    }
 
+    private fun finalizeEntryState(entryState: EntryState) {
+        entryState.lineCoordinates = shiftedLine(entryState.position, entryState.message, entryState.lineCoordinates)
         coroutineScope.launch {
             entryState.lineProgress.animateTo(
                 targetValue = 1f,
