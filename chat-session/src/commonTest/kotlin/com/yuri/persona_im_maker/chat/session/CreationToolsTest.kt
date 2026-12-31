@@ -1,5 +1,7 @@
 package com.yuri.persona_im_maker.chat.session
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.yuri.im.schema.*
@@ -8,6 +10,8 @@ import com.yuri.persona_im_maker.chat.session.editor.hasAllReplies
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
 import com.yuri.persona_im_maker.chat.session.editor.moveEntry
 import com.yuri.persona_im_maker.chat.session.editor.parseScript
+import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
+import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import com.yuri.persona_im_maker.chat.session.play.nextSpeed
 import kotlin.test.*
@@ -15,6 +19,24 @@ import kotlin.test.*
 class CreationToolsTest {
     private val sender = StandardMessageSender.SENDER_RYUJI
     private val names = mapOf("龙司" to sender, "ryuji" to sender)
+
+    @Test
+    fun searchMatchesPartialNamesAndDeduplicatesAliases() {
+        val aliases = names + ("坂本龙司" to sender)
+        assertEquals(setOf(sender), matchingSenders("龙", aliases))
+        assertEquals(setOf(sender), matchingSenders(" RYU ", aliases))
+        assertTrue(matchingSenders("杏", aliases).isEmpty())
+    }
+
+    @Test
+    fun pickingASpeakerPreservesTheCurrentMessageAndOtherLines() {
+        val script = TextFieldValue("第一行\n我：12:30\n第三行", TextRange(7))
+        val updated = setLineSpeaker(script, "龙司", names)
+        assertEquals("第一行\n龙司:12:30\n第三行", updated.text)
+        assertEquals(TextRange(7), updated.selection)
+        assertEquals("第一行\n我:12:30\n第三行", setLineSpeaker(updated, "我", names).text)
+        assertEquals("龙司:https://example.com", setLineSpeaker(TextFieldValue("https://example.com"), "龙司", names).text)
+    }
 
     @Test
     fun advancingNeverChoosesAnAnswerEvenWithRepeatedPrompts() {

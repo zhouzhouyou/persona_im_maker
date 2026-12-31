@@ -66,8 +66,11 @@
     <string name="play_here">Play from here</string>
     <string name="pause_auto">Pause</string>
     <string name="start_auto">Auto play</string>
-    <string name="script_title">Quick script</string>
-    <string name="script_hint">One message per line. Tap a name to insert it. Unlabelled lines are yours.</string>
+    <string name="script_title">Quick edit</string>
+    <string name="script_roles">All roles</string>
+    <string name="script_search">Search characters</string>
+    <string name="script_no_results">No matching characters</string>
+    <string name="script_hint">One line per message. Tap a portrait to change the speaker. Unlabelled lines are yours.</string>
     <string name="script_example">Ryuji: Where to?\nMe: The café!</string>
     <string name="script_error">Line %1$d: Check the name and message (1–140 characters).</string>
     <string name="append_script">Append %1$d</string>

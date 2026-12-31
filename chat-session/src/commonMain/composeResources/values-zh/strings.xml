@@ -65,8 +65,11 @@
     <string name="play_here">从这里播放</string>
     <string name="pause_auto">暂停</string>
     <string name="start_auto">自动播放</string>
-    <string name="script_title">快速写对话</string>
-    <string name="script_hint">每行一句，可点击角色名插入。无前缀时由自己发送。</string>
+    <string name="script_title">快速编辑</string>
+    <string name="script_roles">全部角色</string>
+    <string name="script_search">搜索角色</string>
+    <string name="script_no_results">没找到匹配的角色</string>
+    <string name="script_hint">每行一句。点头像切换当前行的角色，默认是自己。</string>
     <string name="script_example">龙司：今天去哪？\n我：去咖啡店吧！</string>
     <string name="script_error">第 %1$d 行：请检查角色名和内容（1–140 字）。</string>
     <string name="append_script">追加 %1$d 条</string>

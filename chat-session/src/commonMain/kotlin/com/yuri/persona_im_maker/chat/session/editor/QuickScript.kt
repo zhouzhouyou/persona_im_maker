@@ -1,18 +1,26 @@
 package com.yuri.persona_im_maker.chat.session.editor
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.yuri.im.schema.*
 import com.yuri.im.ui.resource.utils.ResourceUtil
-import com.yuri.persona_im_maker.chat.session.editor.ui.getEmotionMarker
 import com.yuri.persona_im_maker.chat.session.*
+import com.yuri.persona_im_maker.chat.session.editor.ui.SenderDisplay
+import com.yuri.persona_im_maker.chat.session.editor.ui.getEmotionMarker
 import org.jetbrains.compose.resources.stringResource
 
 internal data class ScriptResult(val messages: List<ChatMessage>, val errorLine: Int? = null)
@@ -41,6 +49,21 @@ internal fun parseScript(text: String, names: Map<String, MessageSender>): Scrip
     return ScriptResult(messages)
 }
 
+internal fun matchingSenders(query: String, names: Map<String, MessageSender>): Set<MessageSender> {
+    val term = query.trim().lowercase()
+    return names.filterKeys { term in it }.values.toSet()
+}
+
+internal fun setLineSpeaker(input: TextFieldValue, name: String, names: Map<String, MessageSender>): TextFieldValue {
+    val start = input.text.lastIndexOf('\n', input.selection.min - 1) + 1
+    val end = input.text.indexOf('\n', start).let { if (it < 0) input.text.length else it }
+    val colon = input.text.indexOfAny(charArrayOf(':', '：'), start)
+    val oldName = if (colon in start until end) input.text.substring(start, colon).trim().lowercase() else ""
+    val rest = if (oldName in names || oldName in listOf("我", "自己", "me")) colon + 1 else start
+    val prefix = "$name:"
+    return TextFieldValue(input.text.replaceRange(start, rest, prefix), TextRange(start + prefix.length))
+}
+
 @Composable
 internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, append: (List<ChatMessage>) -> Unit) {
     var input by remember { mutableStateOf(TextFieldValue()) }
@@ -50,6 +73,7 @@ internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, appe
     }
     val names = remember(labels) {
         buildMap {
+            listOf("我", "自己", "me").forEach { put(it, MessageSenderSelf) }
             StandardMessageSender.entries.forEach { put(it.name.removePrefix("SENDER_").lowercase(), it) }
             put("坂本龙司", StandardMessageSender.SENDER_RYUJI)
             put("高卷杏", StandardMessageSender.SENDER_ANN)
@@ -64,27 +88,32 @@ internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, appe
         }
     }
     val result = remember(input.text, names) { parseScript(input.text, names) }
+    val focus = remember { FocusRequester() }
+    var picking by remember { mutableStateOf(false) }
+    var shortcuts by remember { mutableStateOf(labels.keys.take(3)) }
+    fun choose(sender: MessageSender) {
+        input = setLineSpeaker(input, labels.getValue(sender), names)
+        if (sender !in shortcuts) shortcuts = listOf(MessageSenderSelf, sender, shortcuts[1])
+        if (picking) picking = false else focus.requestFocus()
+    }
+
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(ChatSessionRes.string.script_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(ChatSessionRes.string.script_hint))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    labels.values.forEach { name ->
-                        AssistChip(onClick = {
-                            val start = input.text.lastIndexOf('\n', input.selection.min - 1) + 1
-                            val end = input.text.indexOf('\n', start).let { if (it < 0) input.text.length else it }
-                            val colon = input.text.indexOfAny(charArrayOf(':', '：'), start)
-                            val prefix = "$name:"
-                            val oldName = if (colon in start until end) input.text.substring(start, colon).trim().lowercase() else ""
-                            val rest = if (oldName in names || oldName in listOf("我", "自己", "me")) colon + 1 else start
-                            input = TextFieldValue(input.text.replaceRange(start, rest, prefix), TextRange(start + prefix.length))
-                        }, label = { Text(name) })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    shortcuts.forEach { sender ->
+                        SenderDisplay(sender, Modifier.weight(1f).clickable { choose(sender) }, PaddingValues(2.dp))
+                    }
+                    TextButton(onClick = { picking = true }) {
+                        Text(stringResource(ChatSessionRes.string.script_roles))
                     }
                 }
+                LaunchedEffect(picking) { if (!picking) focus.requestFocus() }
                 OutlinedTextField(
-                    input, { input = it }, Modifier.fillMaxWidth(), minLines = 4, maxLines = 10,
+                    input, { input = it }, Modifier.fillMaxWidth().focusRequester(focus), minLines = 4, maxLines = 10,
                     placeholder = { Text(stringResource(ChatSessionRes.string.script_example)) },
                     isError = result.errorLine != null,
                     supportingText = { result.errorLine?.let { Text(stringResource(ChatSessionRes.string.script_error, it)) } }
@@ -98,4 +127,35 @@ internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, appe
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(ChatSessionRes.string.btn_cancel)) } }
     )
+    if (picking) {
+        var query by remember { mutableStateOf("") }
+        val matches = remember(query, names) { matchingSenders(query, names) }
+        val visible = labels.keys.filter { it in matches }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text(stringResource(ChatSessionRes.string.script_roles)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(ChatSessionRes.string.script_search)) }
+                    )
+                    Box(Modifier.fillMaxWidth().height(360.dp)) {
+                        if (visible.isEmpty()) {
+                            Text(stringResource(ChatSessionRes.string.script_no_results))
+                        } else key(query) {
+                            LazyVerticalGrid(GridCells.Adaptive(80.dp)) {
+                                items(visible) { sender ->
+                                    SenderDisplay(sender, Modifier.clickable { choose(sender) }, PaddingValues(4.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { picking = false }) { Text(stringResource(ChatSessionRes.string.btn_cancel)) }
+            }
+        )
+    }
 }
