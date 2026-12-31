@@ -6,8 +6,8 @@ import io.github.vinceglb.filekit.write
 
 internal actual fun sessionSaveUsesDownload(): Boolean = false
 
-internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String): Boolean {
-    val file = FileKit.openFileSaver(suggestedName = suggestedName, extension = "pim") ?: return false
+internal actual suspend fun saveSessionFile(bytes: ByteArray, suggestedName: String, extension: String): Boolean {
+    val file = FileKit.openFileSaver(suggestedName = suggestedName, extension = extension) ?: return false
     file.write(bytes)
     return true
 }

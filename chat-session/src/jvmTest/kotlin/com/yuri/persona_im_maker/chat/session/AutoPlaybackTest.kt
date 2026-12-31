@@ -1,0 +1,39 @@
+package com.yuri.persona_im_maker.chat.session
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import com.yuri.im.schema.*
+import com.yuri.persona_im_maker.chat.session.play.ChatSessionView
+import org.jetbrains.compose.resources.stringResource
+import kotlin.test.Test
+
+@OptIn(ExperimentalTestApi::class)
+class AutoPlaybackTest {
+    @Test
+    fun autoplayWaitsForChoiceThenStopsAtEnd() = runComposeUiTest {
+        val session = ChatSession("test", "", listOf(
+            PlainText("First"), ReplyOptions(listOf("Yes", "No")), PlainText("Last")
+        ), BackgroundParticle.NONE)
+        var start = ""
+        mainClock.autoAdvance = false
+        setContent {
+            start = stringResource(ChatSessionRes.string.start_auto)
+            ChatSessionView(session, {})
+        }
+        mainClock.advanceTimeBy(600)
+        onNodeWithText("First").assertExists()
+        onNodeWithText("1.0×").performClick()
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("1.5×").assertExists()
+        onNodeWithText(start).performClick()
+        mainClock.advanceTimeBy(5000)
+        onNodeWithText("Last").assertDoesNotExist()
+        onNodeWithText("No").performClick()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("No").performClick()
+        mainClock.advanceTimeBy(5000)
+        onNodeWithText("Yes").assertDoesNotExist()
+        onNodeWithText("Last").assertExists()
+        onNodeWithText(start).assertExists()
+    }
+}

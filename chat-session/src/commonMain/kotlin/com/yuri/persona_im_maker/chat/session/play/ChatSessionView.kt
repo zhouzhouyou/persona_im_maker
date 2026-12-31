@@ -6,10 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.yuri.persona_im_maker.chat.session.*
+import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -20,10 +24,11 @@ import codes.chrishorner.personasns.BackgroundParticles
 import codes.chrishorner.personasns.PersonaRed
 import codes.chrishorner.personasns.Portraits
 import codes.chrishorner.personasns.Transcript
+import codes.chrishorner.personasns.Entry
 import codes.chrishorner.personasns.rememberTranscriptState
-import com.yuri.im.schema.BackgroundParticle
+import com.yuri.im.schema.ImageMessage
 import com.yuri.im.schema.ChatSession
-import com.yuri.im.schema.ReceiveMessage
+import com.yuri.im.schema.ChatMessage
 import com.yuri.im.schema.ReplyOptions
 import com.yuri.im.schema.ReceivedMessageSender
 import com.yuri.im.ui.resource.MyResourcePack
@@ -39,50 +44,110 @@ fun ChatSessionView(
     )
 
     val focusRequester = remember { FocusRequester() }
+    var auto by remember(chatSession) { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    val last = transcriptState.entries.lastOrNull()
+    val finished = transcriptState.entries.size == chatSession.messages.size
+    LaunchedEffect(auto, speed, last) {
+        if (!auto || last?.message is ReplyOptions) return@LaunchedEffect
+        if (finished) {
+            auto = false
+            return@LaunchedEffect
+        }
+        if (last != null) {
+            delay(messageDuration(last.message, speed).toLong())
+            if (last.message is ImageMessage) snapshotFlow { last.imageProgress.value }.first { it >= 1f }
+        }
+        transcriptState.advance()
+    }
 
     val modifier = Modifier.onPlaybackKey(
         hasReplyOptions = { transcriptState.entries.lastOrNull()?.message is ReplyOptions },
         advance = transcriptState::advance,
     )
 
-    LaunchedEffect(focusRequester) {
-        focusRequester.requestFocus()
+    LaunchedEffect(transcriptState) {
+        transcriptState.advance()
+        if (chatSession.messages.firstOrNull() !is ReplyOptions) focusRequester.requestFocus()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(color = PersonaRed)
-            .then(modifier)
-            .focusRequester(focusRequester)
-            .clickable(onClick = transcriptState::advance, indication = null, interactionSource = interactionSource)
-    ) {
-        BackgroundParticles(chatSession.backgroundParticle)
-
-        Transcript(
-            transcriptState.entries,
+    Box(Modifier.fillMaxSize()) {
+        PlaybackScene(
+            chatSession, transcriptState.entries,
             selectOption = transcriptState::selectOption,
+            navBack = navBack,
+            modifier = Modifier.fillMaxSize().then(modifier)
+                .focusRequester(focusRequester)
+                .clickable(
+                    onClick = { if (transcriptState.entries.lastOrNull()?.message !is ReplyOptions) transcriptState.advance() },
+                    indication = null,
+                    interactionSource = interactionSource,
+                ),
         )
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(12.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color.Black.copy(alpha = .86f),
+            contentColor = Color.White,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    if (!auto && finished && last?.message !is ReplyOptions) transcriptState.advance()
+                    auto = !auto
+                }) {
+                    Text(stringResource(if (auto) ChatSessionRes.string.pause_auto else ChatSessionRes.string.start_auto), color = Color.White)
+                }
+                TextButton(onClick = { speed = nextSpeed(speed) }) { Text("${speed}×", color = Color.White) }
+            }
+        }
+    }
+}
 
-        Row(modifier = Modifier.statusBarsPadding()) {
+/** The visual player, shared by interactive playback and both media exports. */
+@Composable
+internal fun PlaybackScene(
+    chatSession: ChatSession,
+    entries: List<Entry>,
+    modifier: Modifier = Modifier,
+    selectOption: ((Int) -> Unit)? = null,
+    replyChoices: Map<Int, Int> = emptyMap(),
+    navBack: (() -> Unit)? = null,
+    fullWidthPx: Int? = null,
+) {
+    val interactive = navBack != null
+    Box(modifier.background(PersonaRed)) {
+        BackgroundParticles(chatSession.backgroundParticle, Modifier.matchParentSize())
+        Transcript(entries, fullWidthPx = fullWidthPx, includeInsets = interactive, replyChoices = replyChoices, selectOption = selectOption)
+        Row(if (interactive) Modifier.statusBarsPadding() else Modifier) {
             Image(
                 painter = rememberVectorPainter(MyResourcePack.Sns),
                 contentDescription = null,
-                modifier = Modifier.height(100.dp).offset(x = 8.dp, y = (-4).dp).clickable(onClick = navBack)
+                modifier = Modifier.height(100.dp).offset(x = 8.dp, y = (-4).dp)
+                    .then(if (navBack != null) Modifier.clickable(onClick = navBack) else Modifier)
             )
-
             Portraits(
-                senders = chatSession.messages.mapNotNull { it.sender as? ReceivedMessageSender }.distinct(),
+                senders = remember(chatSession) {
+                    chatSession.messages.filterNot { it === com.yuri.im.schema.EditingMessage }
+                        .mapNotNull { it.sender as? ReceivedMessageSender }.distinct()
+                },
                 modifier = Modifier.weight(1f),
             )
         }
-
-//        NextButton(
-//            onClick = { transcriptState.advance() },
-//            modifier = Modifier
-//                .align(Alignment.BottomEnd)
-//                .systemBarsPadding()
-//                .padding(16.dp)
-//        )
     }
+}
+
+internal fun nextSpeed(current: Float): Float = when (current) {
+    0.5f -> 1f
+    1f -> 1.5f
+    1.5f -> 2f
+    else -> 0.5f
+}
+
+internal fun messageDuration(message: ChatMessage, speed: Float): Int {
+    val base = when (message) {
+        is ImageMessage -> 2600
+        is ReplyOptions -> 3000
+        else -> 1500 + (message.text?.length ?: 0).coerceAtMost(140) * 55
+    }
+    return (base / speed).toInt()
 }

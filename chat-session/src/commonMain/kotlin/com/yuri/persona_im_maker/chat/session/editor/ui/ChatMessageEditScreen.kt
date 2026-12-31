@@ -293,12 +293,18 @@ private fun ChatMessageEditView(
             }
         },
         confirmButton = {
-            Button(enabled = !imageMode || (selectedImage != null && !imageLoading), onClick = {
+            val canSave = when {
+                imageMode -> selectedImage != null && !imageLoading
+                sender == MessageSenderSelf && currentMessageTypeIsOptions ->
+                    localOptions.isNotEmpty() && localOptions.none { it.isBlank() }
+                else -> localText.isNotBlank()
+            }
+            Button(enabled = canSave, onClick = {
                 onSave(
                     if (imageMode) ImageMessage(sender, requireNotNull(selectedImage).id) else when (sender) {
                         MessageSenderSelf -> {
                             if (currentMessageTypeIsOptions) {
-                                ReplyOptions(options = localOptions)
+                                ReplyOptions(options = localOptions.toList())
                             } else {
                                 PlainText(localText)
                             }
@@ -351,7 +357,7 @@ private fun SenderPicker(
     }
 }
 
-private fun getEmotionMarker(message: String): EmotionMarker {
+internal fun getEmotionMarker(message: String): EmotionMarker {
     return if (message.endsWith("!?") || message.endsWith("！？")) {
         EmotionMarker.EMOTION_MARKER_EXCLAMATION_AND_QUESTION_MARK
     } else if (message.endsWith("!!") || message.endsWith("！！")) {

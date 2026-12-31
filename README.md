@@ -32,6 +32,54 @@ Multiplatform Settings. The session management navigation entry is unfinished
 (`TODO()`), and existing meaningful tests focus on JSON round trips.
 Custom avatar lookup still contains a `TODO()` branch; custom sender JSON conversion is supported.
 
+## Writing, playback and media exports
+
+Use **快速写对话 / Quick script** above the message list to append text in bulk.
+Each nonblank line becomes a message (up to 140 characters). Select a sender chip
+to set the current line's speaker, or type a localized name followed by `:` or
+`：`. Use `Me:` or `我：` for your own messages. Unknown speakers and invalid
+lengths show the line number and prevent a partial append.
+
+```text
+龙司：今天去哪？
+我：去咖啡店吧！
+杏：四点见！
+```
+
+Tap a message card to edit it. Its play button previews the conversation starting
+at that message. The toolbar plays the entire conversation. Auto play waits for
+a reply selection, then continues to the last message. The speed button cycles
+through 0.5×, 1×, 1.5× and 2× reading speeds.
+
+The overflow menu supports three local file exports. PIM retains the editable
+session. PNG renders the entire conversation at 720 px wide (up to 32,000 px
+high). MOV creates a silent 720 × 1280 QuickTime Photo-JPEG video.
+Both exports capture the playback composables at 2×
+density without controls or system insets. PNG lays out every settled message
+including reply options. MOV records the real player in real time, including
+scrolling, image reveals, typing and particles. Choose the reply for each prompt before
+recording. The video highlights and sends the chosen replies without changing
+the editable session. Video speed can be set independently of the preview.
+Playback of MOV files requires Motion JPEG support. PNG shows every option
+without selecting one. PNG prepares up to 16 million photo pixels at once.
+
+The web client ships without FFmpeg. Its small file writer is dynamically
+imported from the same site only after confirmation in the video settings.
+The page shares one download, caches it for the page lifetime and offers
+retry after failure. A worker is fetched only if OPFS requires synchronous
+writes. Deploy both `movie-output.js` and `movie-writer.js` beside `index.html`.
+
+Choose a video filename before recording. Each JPEG is written to a separate
+MOV media-data atom as recording progresses. Only a frame, nearby photos and
+the sample index are needed in addition to the open project. The final index
+uses 64-bit chunk offsets for large files. Desktop stages the recording beside
+the destination and replaces it on success. Android writes to the SAF document.
+Supported browsers stream to a file picker handle. Without that picker, the
+browser streams to temporary origin-private storage and downloads the file
+after recording. That path requires OPFS and enough storage quota. Keep the
+page active until recording and download finish. Cancelling stops recording
+and attempts to remove the partial output.
+
 ## Image messages and session files
 
 Choose **图片 / Image** when editing a message, then select a PNG or JPEG. The

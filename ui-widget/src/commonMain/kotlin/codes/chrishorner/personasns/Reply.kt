@@ -35,14 +35,20 @@ import kotlin.random.Random
  * A message sent in chat by the player.
  */
 @Composable
-fun Reply(entry: Entry, modifier: Modifier = Modifier, selectOption: (Int) -> Unit) {
+fun Reply(
+    entry: Entry,
+    modifier: Modifier = Modifier,
+    highlightedOption: Int? = null,
+    selectOption: ((Int) -> Unit)?,
+) {
     val message = entry.message
-    val determined by remember(entry) { mutableStateOf(message is PlainText) }
-    var currentIndex by remember { mutableStateOf(0) }
-    val optionCount by remember(entry) { mutableStateOf((message as? ReplyOptions)?.options?.size ?: 0) }
+    val determined = message is PlainText
+    val interactive = !determined && selectOption != null
+    var currentIndex by remember(message) { mutableIntStateOf(0) }
+    val optionCount = (message as? ReplyOptions)?.options?.size ?: 0
     val focusRequester = remember { FocusRequester() }
 
-    val keyboardListenerModifier = if (determined) {
+    val keyboardListenerModifier = if (!interactive) {
         Modifier
     } else {
         Modifier.onKeyEvent(
@@ -116,11 +122,11 @@ fun Reply(entry: Entry, modifier: Modifier = Modifier, selectOption: (Int) -> Un
                 }
                 .alpha(entry.messageTextAlpha.value)
                 .padding(start = 44.dp, top = 20.dp, end = 40.dp, bottom = 20.dp)
-                .then(if (determined) Modifier else Modifier.focusRequester(focusRequester).focusable().then(keyboardListenerModifier))
+                .then(if (!interactive) Modifier else Modifier.focusRequester(focusRequester).focusable().then(keyboardListenerModifier))
         ) {
             if (determined) {
                 Text(
-                    text = message.text ?: "",
+                    text = message.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.Black,
                 )
@@ -128,36 +134,30 @@ fun Reply(entry: Entry, modifier: Modifier = Modifier, selectOption: (Int) -> Un
                 val options = message as ReplyOptions
 
                 options.options.forEachIndexed { index, string ->
-                    if (index == currentIndex) {
-                        DynamicQuadBackgroundText(
-                            string, modifier = Modifier.clickable(
-                                onClick = {
-                                    selectOption(currentIndex)
-                                },
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ).focusRequester(focusRequester).focusable().then(keyboardListenerModifier)
-                        )
+                    val highlighted = index == (if (interactive) currentIndex else highlightedOption)
+                    val optionModifier = if (!interactive) Modifier else Modifier.clickable(
+                        onClick = {
+                            if (highlighted) selectOption(index)
+                            else {
+                                currentIndex = index
+                                focusRequester.requestFocus()
+                            }
+                        },
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ).focusRequester(focusRequester).focusable().then(keyboardListenerModifier)
+                    if (highlighted) {
+                        DynamicQuadBackgroundText(string, modifier = optionModifier)
                     } else {
-                        Text(
-                            text = string, style = MaterialTheme.typography.bodyMedium, color = Color.Black,
-                            modifier = Modifier.clickable(
-                                onClick = {
-                                    currentIndex = index
-                                    focusRequester.requestFocus()
-                                },
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ).focusRequester(focusRequester).focusable().then(keyboardListenerModifier)
-                        )
+                        Text(string, modifier = optionModifier, style = MaterialTheme.typography.bodyMedium, color = Color.Black)
                     }
                 }
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+    LaunchedEffect(interactive) {
+        if (interactive) focusRequester.requestFocus()
     }
 }
 
