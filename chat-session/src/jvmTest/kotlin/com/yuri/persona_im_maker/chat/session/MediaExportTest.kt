@@ -31,7 +31,8 @@ class MediaExportTest {
             val text = listOf("今晚去车站碰头吧！", "下午一起去图书馆吗？", "今天的委托完成了。", "Ready?", "明天见", "OK")[index % 6]
             val messages = listOf(ReceiveMessage(sender, content = text), ReplyOptions(listOf("Yes", "No")))
             FeedItem(ChatSession("test$index", text, messages, BackgroundParticle.NONE),
-                sender, text, weekday = Weekday.entries[(6 + index) % 7], status = FeedStatus.entries[index % 3])
+                sender, text, month = if (index == 2) 12 else 3, day = if (index == 3) 4 else 19,
+                weekday = Weekday.entries[(6 + index) % 7], status = FeedStatus.entries[index % 3])
         })
         val request = mutableStateOf<MediaRequest?>(null)
         var error: String? = null

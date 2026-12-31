@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.*
@@ -115,6 +116,11 @@ internal fun FeedScene(
         BoxWithConstraints(Modifier.widthIn(max = 420.dp).fillMaxSize()
             .then(if (open != null) Modifier.systemBarsPadding() else Modifier)) {
             val heightPx = constraints.maxHeight.coerceAtLeast(1)
+            val railHeight = minOf(maxHeight * .294f, 186.dp)
+            val railTilt = railHeight * .164f
+            val railTop = maxHeight * .875f - railHeight
+            val scrollable = list.canScrollForward || list.canScrollBackward
+            val gutter = if (scrollable) railTilt + 14.dp else 24.dp
             val first = remember { list.firstVisibleItemIndex }
             val entrance = remember { Animatable(if (animate) 0f else 1f) }
             LaunchedEffect(Unit) { if (animate) entrance.animateTo(1f, tween(450, easing = LinearEasing)) }
@@ -143,14 +149,15 @@ internal fun FeedScene(
                         val placement = Modifier.offset {
                             val position = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset ?: 0
                             val slant = (1f - position.toFloat() / heightPx).coerceIn(0f, 1f)
-                            IntOffset((shift.dp + 24.dp * slant).roundToPx(), 0)
+                            val inset = if (scrollable) ((slant - .06f) * 2.6f).coerceIn(.22f, 1f) else slant
+                            IntOffset((shift.dp + gutter * inset).roundToPx(), 0)
                         }.graphicsLayer {
                             val phase = ((entrance.value * 2 - (index - first).coerceIn(0, 8) * .12f)).coerceIn(0f, 1f)
                             translationX = (1 - FastOutSlowInEasing.transform(phase)) * size.width
                             alpha = phase
                         }
                         FeedRow(item, index, playback.statuses[index], playback.selected == index,
-                            placement.padding(end = 38.dp), animate)
+                            placement.padding(end = gutter + 16.dp), animate)
                     }
                 }
             }
@@ -160,21 +167,33 @@ internal fun FeedScene(
                 modifier = Modifier.offset(x = 10.dp, y = (-9).dp).width(109.dp)
                     .then(if (close == null) Modifier else Modifier.clickable(onClick = close))
             )
-            Canvas(Modifier.padding(top = 84.dp, bottom = 18.dp).width(24.dp).fillMaxHeight()) {
-                val info = list.layoutInfo
-                if (!list.canScrollForward && !list.canScrollBackward) return@Canvas
-                val stride = rowHeight.toPx()
-                val total = stride * feed.items.size + info.afterContentPadding
-                val thumb = (info.viewportSize.height / total).coerceIn(.06f, 1f)
-                val progress = (list.firstVisibleItemIndex * stride + list.firstVisibleItemScrollOffset) /
-                    (total - info.viewportSize.height).coerceAtLeast(1f)
-                val y = (1 - thumb) * progress.coerceIn(0f, 1f)
-                fun point(t: Float) = androidx.compose.ui.geometry.Offset(size.width * (.92f - .7f * t), size.height * t)
-                drawLine(Color.White, point(y), point(y + thumb), 6.dp.toPx())
-                drawLine(Color.Black, point(y), point(y + thumb), 2.8.dp.toPx())
-            }
+            FeedScrollBar(list, Modifier.offset(y = railTop).size(railTilt + 14.dp, railHeight))
         }
         if (open != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun FeedScrollBar(list: LazyListState, modifier: Modifier) {
+    Canvas(modifier) {
+        if (!list.canScrollForward && !list.canScrollBackward) return@Canvas
+        val info = list.layoutInfo
+        val stride = rowHeight.roundToPx()
+        val total = stride * info.totalItemsCount + info.afterContentPadding
+        val viewport = info.viewportSize.height
+        val scroll = list.firstVisibleItemIndex * stride + list.firstVisibleItemScrollOffset
+        val progress = (scroll.toFloat() / (total - viewport).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val height = size.height
+        val tilt = size.width - 14.dp.toPx()
+        fun point(t: Float) = Offset(7.dp.toPx() + tilt * (1f - t), height * t)
+        drawLine(Color.White, point(0f), point(1f), 12.dp.toPx())
+
+        // Keep both ends inside the white paper strip, including at the scroll limits.
+        val length = .88f * (viewport.toFloat() / total).coerceIn(.1f, 1f)
+        val top = .075f + progress * (.88f - length)
+        val end = point(top + length)
+        drawLine(Color.Black, point(top), end, 4.5.dp.toPx())
+        drawCircle(Color.Black, 2.25.dp.toPx(), end)
     }
 }
 
@@ -227,40 +246,7 @@ private fun FeedRow(item: FeedItem, index: Int, status: FeedStatus, selected: Bo
         Box(Modifier.offset(x = (-7).dp, y = 6.dp).requiredSize(110.dp, 90.dp).scale(.79f + .05f * active)) {
             SenderAvatar(item.sender, color)
         }
-        Row(Modifier.offset(x = 67.dp, y = 4.dp).rotate(-5f), verticalAlignment = Alignment.CenterVertically) {
-            val weekdayColor = when (item.weekday) {
-                Weekday.Sa -> Color(0xFF008BBB)
-                Weekday.Su -> highlight
-                else -> Color.White
-            }
-            Label("${item.month}/${item.day}", Color.White, Color.Black, 18)
-            Label(item.weekday.name, weekdayColor, if (weekdayColor == Color.White) Color.Black else Color.White,
-                12, Modifier.offset(x = (-3).dp).rotate(8f))
-        }
-        if (status != FeedStatus.READ) {
-            val fresh = status == FeedStatus.NEW
-            Label(status.name, if (fresh) Color.White else highlight, if (fresh) highlight else Color.White,
-                14, Modifier.offset(4.dp, 8.dp).rotate(-8f))
-        }
+        FeedDate(item, Modifier.offset(x = 67.dp, y = 2.dp))
+        FeedStatusBadge(status, Modifier.offset(2.dp, 9.dp))
     }
-}
-
-@Composable
-private fun Label(text: String, fill: Color, ink: Color, fontSize: Int, modifier: Modifier = Modifier) {
-    Text(text, color = ink, maxLines = 1, style = TextStyle(
-        fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, fontSize = fontSize.sp,
-        letterSpacing = (-.6).sp,
-    ), modifier = modifier.drawBehind {
-        val w = size.width
-        val h = size.height
-        fun panel(inset: Float) = Path().apply {
-            moveTo(inset, inset)
-            lineTo(w - inset, 1.dp.toPx() + inset)
-            lineTo(w - inset - 3.dp.toPx(), h - inset)
-            lineTo(4.dp.toPx() + inset, h - 1.dp.toPx() - inset)
-            close()
-        }
-        drawPath(panel(0f), Color.Black)
-        drawPath(panel(2.dp.toPx()), fill)
-    }.padding(horizontal = 7.dp, vertical = 4.dp))
 }
