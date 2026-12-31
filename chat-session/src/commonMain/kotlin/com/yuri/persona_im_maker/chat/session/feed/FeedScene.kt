@@ -115,12 +115,11 @@ internal fun FeedScene(
         BackgroundParticles(feed.background, Modifier.matchParentSize())
         BoxWithConstraints(Modifier.widthIn(max = 420.dp).fillMaxSize()
             .then(if (open != null) Modifier.systemBarsPadding() else Modifier)) {
-            val heightPx = constraints.maxHeight.coerceAtLeast(1)
             val railHeight = minOf(maxHeight * .294f, 186.dp)
-            val railTilt = railHeight * .164f
+            // Keep a slight lean within the upright screen, independent of the handset perspective.
+            val railTilt = railHeight * .026f
             val railTop = maxHeight * .875f - railHeight
-            val scrollable = list.canScrollForward || list.canScrollBackward
-            val gutter = if (scrollable) railTilt + 14.dp else 24.dp
+            val gutter = railTilt + 14.dp
             val first = remember { list.firstVisibleItemIndex }
             val entrance = remember { Animatable(if (animate) 0f else 1f) }
             LaunchedEffect(Unit) { if (animate) entrance.animateTo(1f, tween(450, easing = LinearEasing)) }
@@ -145,13 +144,8 @@ internal fun FeedScene(
                         }
                         .clickable(interactionSource = null, indication = null) { activate(index) }
                     Box(Modifier.fillMaxWidth().height(rowHeight).then(hovered)) {
-                        val shift = 3 + (index * 13 % 9)
-                        val placement = Modifier.offset {
-                            val position = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset ?: 0
-                            val slant = (1f - position.toFloat() / heightPx).coerceIn(0f, 1f)
-                            val inset = if (scrollable) ((slant - .06f) * 2.6f).coerceIn(.22f, 1f) else slant
-                            IntOffset((shift.dp + gutter * inset).roundToPx(), 0)
-                        }.graphicsLayer {
+                        val stagger = (3 + index * 13 % 9).dp
+                        val placement = Modifier.offset(x = gutter + stagger).graphicsLayer {
                             val phase = ((entrance.value * 2 - (index - first).coerceIn(0, 8) * .12f)).coerceIn(0f, 1f)
                             translationX = (1 - FastOutSlowInEasing.transform(phase)) * size.width
                             alpha = phase
@@ -167,7 +161,7 @@ internal fun FeedScene(
                 modifier = Modifier.offset(x = 10.dp, y = (-9).dp).width(109.dp)
                     .then(if (close == null) Modifier else Modifier.clickable(onClick = close))
             )
-            FeedScrollBar(list, Modifier.offset(y = railTop).size(railTilt + 14.dp, railHeight))
+            FeedScrollBar(list, Modifier.offset(y = railTop).size(gutter, railHeight))
         }
         if (open != null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
