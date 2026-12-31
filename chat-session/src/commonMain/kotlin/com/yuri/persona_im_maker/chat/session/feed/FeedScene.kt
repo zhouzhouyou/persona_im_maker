@@ -111,7 +111,7 @@ internal fun FeedScene(
         true
     }.focusable()
     LaunchedEffect(open != null) { if (open != null) focus.requestFocus() }
-    Box(modifier.background(PersonaRed).then(keys), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.background(PersonaRed).then(keys)) {
         BackgroundParticles(feed.background, Modifier.matchParentSize())
         BoxWithConstraints(Modifier.widthIn(max = 420.dp).fillMaxSize()
             .then(if (open != null) Modifier.systemBarsPadding() else Modifier)) {
