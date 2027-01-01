@@ -63,6 +63,7 @@
     <string name="export_download_confirm">确认下载</string>
     <string name="export_save_confirm">选择保存位置</string>
     <string name="play_here">从这里播放</string>
+    <string name="playback_controls">显示或隐藏播放控件</string>
     <string name="pause_auto">暂停</string>
     <string name="start_auto">自动播放</string>
     <string name="script_title">快速编辑</string>

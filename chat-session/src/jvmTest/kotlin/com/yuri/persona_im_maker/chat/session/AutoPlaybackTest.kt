@@ -1,6 +1,7 @@
 package com.yuri.persona_im_maker.chat.session
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.yuri.im.schema.*
@@ -27,6 +28,10 @@ class AutoPlaybackTest {
         onNodeWithText("First").assertExists()
         val speed = onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         speed.assertDoesNotExist()
+        onNodeWithText(start).assertDoesNotExist()
+        onRoot().performTouchInput { longClick() }
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("No").assertDoesNotExist()
         onNodeWithText(start).performClick()
         mainClock.advanceTimeBy(100)
         speed.performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
@@ -36,6 +41,9 @@ class AutoPlaybackTest {
         mainClock.advanceTimeBy(100)
         speed.assertDoesNotExist()
         onNodeWithText("1.5×").assertDoesNotExist()
+        onNodeWithText(start).assertDoesNotExist()
+        onRoot().performKeyInput { keyDown(Key.P); keyUp(Key.P) }
+        mainClock.advanceTimeBy(100)
         onNodeWithText(start).performClick()
         mainClock.advanceTimeBy(100)
         onNodeWithText("1.5×").assertExists()
@@ -47,7 +55,7 @@ class AutoPlaybackTest {
         mainClock.advanceTimeBy(5000)
         onNodeWithText("Yes").assertDoesNotExist()
         onNodeWithText("Last").assertExists()
-        onNodeWithText(start).assertExists()
+        onNodeWithText(start).assertDoesNotExist()
         speed.assertDoesNotExist()
     }
 }

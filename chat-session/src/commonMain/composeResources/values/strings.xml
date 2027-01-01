@@ -64,6 +64,7 @@
     <string name="export_download_confirm">Confirm download</string>
     <string name="export_save_confirm">Choose save location</string>
     <string name="play_here">Play from here</string>
+    <string name="playback_controls">Toggle playback controls</string>
     <string name="pause_auto">Pause</string>
     <string name="start_auto">Auto play</string>
     <string name="script_title">Quick edit</string>

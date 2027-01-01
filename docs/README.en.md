@@ -26,7 +26,7 @@ Choose **Play → Playback order**. Use **Move cursor** to pick a start and dest
 
 ## Play and share
 
-Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
+Use the top play button to start from the beginning, or the button beside a message to start there. Playback controls start hidden. Long-press the conversation or press **P** to show or hide them. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
 
 - **Back up or transfer.** To keep a separate copy, use **⋮ → Export session · PIM**. Reopen the `.pim` file with **⋮ → Import**.
 - **Share an image.** Choose the PNG export in **⋮** to save the full conversation.
