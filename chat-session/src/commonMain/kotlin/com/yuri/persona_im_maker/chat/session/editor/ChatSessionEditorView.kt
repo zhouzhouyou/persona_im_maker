@@ -134,11 +134,10 @@ internal fun ChatSessionEditorView(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = {
-                        TextButton(onClick = back, contentPadding = PaddingValues(horizontal = 2.dp)) {
-                            Text(stringResource(if (openFeed == null) ChatSessionRes.string.feed_done
-                                else ChatSessionRes.string.home_back), maxLines = 1)
-                        }
+                    title = {},
+                    navigationIcon = {
+                        if (openFeed == null) EditorAction(MyIconPack.Back, stringResource(ChatSessionRes.string.feed_done), onClick = back)
+                        else EditorAction(MyIconPack.Home, stringResource(ChatSessionRes.string.home_back), onClick = back)
                     },
                     actions = {
                         ChatSessionEditorMenuActions(
@@ -259,10 +258,8 @@ private fun ChatSessionEditorMenuActions(
             enabled = saveEnabled,
             onPlay = onPlay,
         )
-        IconButton(onClick = {
+        EditorAction(MyIconPack.Add, stringResource(ChatSessionRes.string.btn_new)) {
             updateChatMessageEditScreenState(ChatMessageEditScreenState.New(speaker))
-        }) {
-            Icon(MyIconPack.Add, contentDescription = stringResource(ChatSessionRes.string.btn_new))
         }
         IconButton(onClick = { updateManagementMode(!isManagementMode) }) {
             Icon(
@@ -381,9 +378,7 @@ internal fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-        IconButton(onClick = { expanded = true }) {
-            Icon(MyIconPack.MoreVert, contentDescription = null)
-        }
+        EditorAction(MyIconPack.MoreVert, stringResource(ChatSessionRes.string.more_actions)) { expanded = true }
 
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             menuActionList.forEach {

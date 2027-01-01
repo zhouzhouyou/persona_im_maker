@@ -6,7 +6,7 @@ Write a Persona 5-style group chat, add photos and reply choices, then share the
 
 ## Write a conversation
 
-Choose **Single chat** or **Chat list** on the home screen. Each mode keeps one local draft. Wait for **Saved** before closing the app.
+Choose **Single chat** or **Chat list** on the home screen. Tap the disk icon to save manually.
 
 Edit the sample chat or clear it from the **⋮** menu. Open **Quick edit**, paste one message per line and tap **Append 3**.
 
@@ -20,7 +20,7 @@ Tap a message to edit it. Use **＋** to add a message, send an image or create 
 
 ## Build a feed
 
-Open **Chat list**. Tap **＋** to create a chat or use **⋮** to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. The **⋮** menu saves the whole feed as a `.piml` file or exports a screenshot, a feed animation or a video with all chats.
+Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot, a feed animation or a video with all chats. On narrow screens, open **⋮** for these actions.
 
 ## Play and share
 

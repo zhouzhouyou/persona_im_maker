@@ -156,7 +156,7 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
                     openSingle = { backStack.add(ChatSessionEdit(projects.single.value.sessionID)) })
             }
             entry<ChatSessionManage> {
-                FeedEditor(feed, projects.single.value, projects.list, update = projects.list::update,
+                FeedEditor(feed, projects.list, update = projects.list::update,
                     edit = { index ->
                         link(index)
                         backStack.add(EditFeedChat(index))

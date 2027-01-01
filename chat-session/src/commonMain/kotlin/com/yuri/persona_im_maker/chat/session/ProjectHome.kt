@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import codes.chrishorner.personasns.PersonaRed
 import com.yuri.im.ui.resource.MyResourcePack
+import com.yuri.im.ui.resource.icon.MyIconPack
+import com.yuri.im.ui.resource.icon.myiconpack.Save
 import com.yuri.im.ui.resource.drawable.LogoIm
 import org.jetbrains.compose.resources.stringResource
 
@@ -46,9 +48,6 @@ internal fun ProjectHome(projects: Projects, openFeed: () -> Unit, openSingle: (
             ModeCard(MyResourcePack.Sns, stringResource(ChatSessionRes.string.home_single),
                 single.alias, stringResource(ChatSessionRes.string.home_messages, single.messages.size),
                 projects.single.status, openSingle, Modifier.padding(start = 12.dp))
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(ChatSessionRes.string.home_hint), color = Color.White, fontSize = 14.sp,
-                modifier = Modifier.background(Color.Black).padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
 }
@@ -93,11 +92,15 @@ private fun saveLabel(status: SaveStatus) = stringResource(when (status) {
 internal fun DraftButton(draft: Draft<*>) {
     var confirm by remember { mutableStateOf(false) }
     val error = draft.status == SaveStatus.FAILED || draft.status == SaveStatus.UNREADABLE
-    TextButton(onClick = {
+    val save = stringResource(ChatSessionRes.string.draft_save)
+    val label = if (draft.status == SaveStatus.EMPTY) save else "$save · ${saveLabel(draft.status)}"
+    EditorAction(MyIconPack.Save, label, enabled = draft.status != SaveStatus.SAVING,
+        tint = when {
+            error -> MaterialTheme.colorScheme.error
+            draft.status == SaveStatus.SAVED -> MaterialTheme.colorScheme.primary
+            else -> Color.Unspecified
+        }) {
         if (draft.status == SaveStatus.UNREADABLE) confirm = true else draft.save()
-    }, enabled = draft.status != SaveStatus.SAVING, contentPadding = PaddingValues(horizontal = 4.dp)) {
-        Text(saveLabel(draft.status), maxLines = 1, fontSize = 12.sp,
-            color = if (error) MaterialTheme.colorScheme.error else Color.Unspecified)
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         text = { Text(stringResource(ChatSessionRes.string.draft_confirm)) },

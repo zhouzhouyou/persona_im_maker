@@ -96,10 +96,10 @@
     <string name="feed_name">列表名称</string>
     <string name="feed_chat">对话编辑</string>
     <string name="feed_add">添加会话</string>
-    <string name="feed_copy">添加当前对话的副本</string>
-    <string name="feed_load_chat">添加会话 · PIM</string>
-    <string name="feed_load">打开列表 · PIML</string>
-    <string name="feed_save">保存列表 · PIML</string>
+    <string name="feed_copy">复制会话</string>
+    <string name="feed_load_chat">导入会话 · PIM</string>
+    <string name="feed_load">导入列表 · PIML</string>
+    <string name="feed_save">导出列表 · PIML</string>
     <string name="feed_image">列表截图 · PNG</string>
     <string name="feed_movie">列表动画 · MOV</string>
     <string name="feed_full">列表与对话 · MOV</string>
@@ -108,7 +108,7 @@
     <string name="feed_day">日</string>
     <string name="feed_read">已读</string>
     <string name="feed_status">初始状态</string>
-    <string name="feed_empty">点 ＋ 新建会话，或从菜单添加已有对话。</string>
+    <string name="feed_empty">暂无会话</string>
     <string name="feed_confirm">打开文件会替换当前列表，继续吗？</string>
     <string name="feed_remove">删除这条会话和它的对话内容？</string>
     <string name="feed_play">播放列表</string>
@@ -122,7 +122,6 @@
     <string name="home_single">单个会话</string>
     <string name="home_sessions">%1$d 个会话</string>
     <string name="home_messages">%1$d 条消息</string>
-    <string name="home_hint">两种模式分别自动保存在本机</string>
     <string name="home_back">首页</string>
     <string name="draft_save">本地保存</string>
     <string name="draft_saving">保存中</string>
@@ -133,4 +132,9 @@
     <string name="script_preferred">每行一句。默认角色为 %1$s，点头像切换当前行的角色。</string>
     <string name="clear_confirm">清空所有消息？本地草稿也会更新。</string>
     <string name="import_confirm">导入后会替换当前对话和本地草稿，继续吗？</string>
+    <string name="feed_remove_action">删除会话</string>
+    <string name="more_actions">更多操作</string>
+    <string name="feed_import">导入</string>
+    <string name="feed_files">列表文件</string>
+    <string name="feed_media">图片与视频</string>
 </resources>

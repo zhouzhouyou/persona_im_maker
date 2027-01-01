@@ -97,10 +97,10 @@
     <string name="feed_name">Feed name</string>
     <string name="feed_chat">Edit chat</string>
     <string name="feed_add">Add chat</string>
-    <string name="feed_copy">Copy current chat</string>
-    <string name="feed_load_chat">Add chat · PIM</string>
-    <string name="feed_load">Open feed · PIML</string>
-    <string name="feed_save">Save feed · PIML</string>
+    <string name="feed_copy">Duplicate chat</string>
+    <string name="feed_load_chat">Import chat · PIM</string>
+    <string name="feed_load">Import list · PIML</string>
+    <string name="feed_save">Export list · PIML</string>
     <string name="feed_image">Feed screenshot · PNG</string>
     <string name="feed_movie">Feed animation · MOV</string>
     <string name="feed_full">Feed and chats · MOV</string>
@@ -109,7 +109,7 @@
     <string name="feed_day">Day</string>
     <string name="feed_read">Read</string>
     <string name="feed_status">Initial status</string>
-    <string name="feed_empty">Tap + to create a chat or add one from the menu.</string>
+    <string name="feed_empty">No chats yet</string>
     <string name="feed_confirm">Replace this feed with the imported file?</string>
     <string name="feed_remove">Remove this chat and its messages?</string>
     <string name="feed_play">Play feed</string>
@@ -123,7 +123,6 @@
     <string name="home_single">Single chat</string>
     <string name="home_sessions">%1$d chats</string>
     <string name="home_messages">%1$d messages</string>
-    <string name="home_hint">Each mode saves separately on this device</string>
     <string name="home_back">Home</string>
     <string name="draft_save">Save</string>
     <string name="draft_saving">Saving</string>
@@ -134,4 +133,9 @@
     <string name="script_preferred">One line per message. The default speaker is %1$s. Tap a portrait to change the current line.</string>
     <string name="clear_confirm">Clear all messages and update the local draft?</string>
     <string name="import_confirm">Importing replaces this chat and its local draft. Continue?</string>
+    <string name="feed_remove_action">Delete chat</string>
+    <string name="more_actions">More actions</string>
+    <string name="feed_import">Import</string>
+    <string name="feed_files">Project files</string>
+    <string name="feed_media">Images and videos</string>
 </resources>

@@ -1,0 +1,28 @@
+package com.yuri.im.ui.resource.icon.myiconpack
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.unit.dp
+import com.yuri.im.ui.resource.icon.MyIconPack
+
+// Google Material Symbols Outlined, 24px (Apache 2.0). SVG viewBox is 0 -960 960 960.
+private fun symbol(name: String, path: String) = ImageVector.Builder(
+    name, 24.dp, 24.dp, 960f, 960f,
+).apply {
+    group(translationY = 960f) {
+        addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black))
+    }
+}.build()
+
+private val home by lazy { symbol("home", "M240-200h120v-240h240v240h120v-360L480-740 240-560v360Zm-80 80v-480l320-240 320 240v480H520v-240h-80v240H160Zm320-350Z") }
+private val copy by lazy { symbol("content_copy", "M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z") }
+private val image by lazy { symbol("image", "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm40-80h480L570-480 450-320l-90-120-120 160Zm-40 80v-560 560Z") }
+private val back by lazy { symbol("arrow_back", "m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z") }
+
+val MyIconPack.Home get() = home
+val MyIconPack.Copy get() = copy
+val MyIconPack.Image get() = image
+val MyIconPack.Back get() = back

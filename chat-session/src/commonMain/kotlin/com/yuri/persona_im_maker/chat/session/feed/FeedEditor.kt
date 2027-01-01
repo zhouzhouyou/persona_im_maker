@@ -36,6 +36,12 @@ private fun ChatSession.asItem() = FeedItem(
     messages.lastOrNull { !it.fromSelf }?.sender ?: StandardMessageSender.SENDER_RYUJI,
 )
 
+internal fun Feed.duplicateAt(index: Int): Feed {
+    val row = items[index]
+    val duplicate = row.copy(session = row.session.copy(sessionID = Uuid.random().toHexString()))
+    return copy(items = items.toMutableList().apply { add(index + 1, duplicate) })
+}
+
 internal fun Feed.exportSession(full: Boolean) = ChatSession(
     "feed", name.ifBlank { "Feed" }, if (full) items.flatMap { it.session.messages } else emptyList(), background,
 )
@@ -44,7 +50,6 @@ internal fun Feed.exportSession(full: Boolean) = ChatSession(
 @Composable
 internal fun FeedEditor(
     feed: Feed,
-    current: ChatSession?,
     project: Draft<*>,
     update: (Feed) -> Unit,
     edit: (Int) -> Unit,
@@ -117,48 +122,25 @@ internal fun FeedEditor(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = back) { Text(stringResource(ChatSessionRes.string.home_back)) }
-                    DraftButton(project)
-                } },
-                actions = {
-                    IconButton(enabled = populated, onClick = play) {
-                        Icon(MyIconPack.Play, stringResource(ChatSessionRes.string.feed_play))
+            FeedToolbar(
+                project, populated, back, play,
+                add = {
+                    val previous = feed.items.lastOrNull()
+                    val blank = ChatSession("", "", emptyList(), BackgroundParticle.NONE).asItem()
+                    draft = if (previous == null) blank else blank.copy(
+                        month = previous.month, day = previous.day, weekday = previous.weekday,
+                    )
+                },
+                loadChat = { chatPicker.launch() },
+                loadFeed = { if (populated) replace = true else feedPicker.launch() },
+                saveFeed = {
+                    process {
+                        val bytes = withContext(Dispatchers.Default) { PimListFile.encode(feed) }
+                        exports.save(bytes, feed.name.ifBlank { "Feed" }, "piml")
                     }
-                    IconButton(onClick = {
-                        val previous = feed.items.lastOrNull()
-                        val blank = ChatSession("", "", emptyList(), BackgroundParticle.NONE).asItem()
-                        draft = if (previous == null) blank else blank.copy(
-                            month = previous.month, day = previous.day, weekday = previous.weekday,
-                        )
-                    }) { Icon(MyIconPack.Add, stringResource(ChatSessionRes.string.feed_add)) }
-                    MoreMenuActions(buildList {
-                        if (current != null) add(MoreMenuAction.Action(ChatSessionRes.string.feed_copy) { append(current.asItem()) })
-                        add(MoreMenuAction.Action(ChatSessionRes.string.feed_load_chat) { chatPicker.launch() })
-                        add(MoreMenuAction.Action(ChatSessionRes.string.feed_load) {
-                            if (populated) replace = true else feedPicker.launch()
-                        })
-                        add(MoreMenuAction.Action(ChatSessionRes.string.feed_save) {
-                            process {
-                                val bytes = withContext(Dispatchers.Default) { PimListFile.encode(feed) }
-                                exports.save(bytes, feed.name.ifBlank { "Feed" }, "piml")
-                            }
-                        })
-                        if (populated) {
-                            add(MoreMenuAction.HorizontalDivider)
-                            add(MoreMenuAction.Action(ChatSessionRes.string.feed_image) {
-                                exports.rendering = MediaRequest(feed.exportSession(false), false, 1f, feed = feed)
-                            })
-                            add(MoreMenuAction.Action(ChatSessionRes.string.feed_movie) {
-                                exports.video(feed.exportSession(false), feed)
-                            })
-                            add(MoreMenuAction.Action(ChatSessionRes.string.feed_full) {
-                                exports.video(feed.exportSession(true), feed, full = true)
-                            })
-                        }
-                    })
-                }
+                },
+                image = { exports.rendering = MediaRequest(feed.exportSession(false), false, 1f, feed = feed) },
+                movie = { full -> exports.video(feed.exportSession(full), feed, full) },
             )
         },
     ) { padding ->
@@ -169,37 +151,29 @@ internal fun FeedEditor(
                 BackgroundParticleSelector(Modifier.weight(1f), feed.background) { update(feed.copy(background = it)) }
             }
             if (!populated) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(ChatSessionRes.string.feed_empty), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { draft = ChatSession("", "", emptyList(), BackgroundParticle.NONE).asItem() }) {
-                        Text(stringResource(ChatSessionRes.string.feed_add))
-                    }
-                    TextButton(onClick = { feedPicker.launch() }) { Text(stringResource(ChatSessionRes.string.feed_load)) }
-                }
+                Text(stringResource(ChatSessionRes.string.feed_empty),
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 32.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(feed.items, key = { _, item -> item.session.sessionID }) { index, item ->
                     ReorderableItem(reorder, item.session.sessionID) {
                         Card(onClick = { draft = item }) {
-                            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                DraggableIndicator(this@ReorderableItem)
-                                SenderImage(item.sender)
-                                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                                    Text("${item.month}/${item.day}  ${item.weekday}  ·  ${statusTitle(item.status)}",
-                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    Text(item.previewText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.session.alias.ifBlank { ResourceUtil.getSenderStringResource(item.sender) },
-                                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                IconButton(onClick = { edit(index) }) {
-                                    Icon(MyIconPack.Edit, stringResource(ChatSessionRes.string.feed_chat))
-                                }
-                                IconButton(onClick = { remove = item }) {
-                                    Icon(MyIconPack.Delete, stringResource(ChatSessionRes.string.btn_delete))
-                                }
-                            }
+                            FeedItemContent(item, handle = { DraggableIndicator(this@ReorderableItem) },
+                                edit = { edit(index) }, remove = { remove = item },
+                                duplicate = {
+                                    update(feed.duplicateAt(index))
+                                    scope.launch {
+                                        withFrameMillis { }
+                                        val visible = list.layoutInfo
+                                        val copy = visible.visibleItemsInfo.find { it.index == index + 1 }
+                                        if (copy == null || copy.offset + copy.size > visible.viewportEndOffset) {
+                                            list.animateScrollToItem(index)
+                                        }
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -233,6 +207,44 @@ internal fun FeedEditor(
     }
     exports.Dialogs(::notify)
     if (busy) FileProgress()
+}
+
+@Composable
+private fun FeedItemContent(
+    item: FeedItem,
+    handle: @Composable () -> Unit,
+    edit: () -> Unit,
+    duplicate: () -> Unit,
+    remove: () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        val compact = maxWidth < 388.dp
+        val actions: @Composable RowScope.() -> Unit = {
+            EditorAction(MyIconPack.Edit, stringResource(ChatSessionRes.string.feed_chat), onClick = edit)
+            EditorAction(MyIconPack.Copy, stringResource(ChatSessionRes.string.feed_copy), onClick = duplicate)
+            EditorAction(MyIconPack.Delete, stringResource(ChatSessionRes.string.feed_remove_action), onClick = remove)
+        }
+        val name = item.session.alias.ifBlank { ResourceUtil.getSenderStringResource(item.sender) }
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                handle()
+                SenderImage(item.sender)
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text("${item.month}/${item.day}  ${item.weekday}  ·  ${statusTitle(item.status)}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(item.previewText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!compact) Text(name, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!compact) actions()
+            }
+            if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f).padding(start = 24.dp), style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                actions()
+            }
+        }
+    }
 }
 
 @Composable

@@ -15,6 +15,7 @@ import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import com.yuri.persona_im_maker.chat.session.play.nextSpeed
 import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
+import com.yuri.persona_im_maker.chat.session.feed.duplicateAt
 import kotlin.test.*
 import androidx.compose.ui.unit.Density
 import codes.chrishorner.personasns.TranscriptState
@@ -93,6 +94,20 @@ class CreationToolsTest {
         restored.advance()
         assertEquals(listOf<ChatMessage>(PlainText("B"), PlainText("A"), PlainText("end")), restored.entries.map { it.message })
         assertSame(restored, restored.forHost(Density(2f), host))
+    }
+
+    @Test
+    fun duplicateKeepsRowMetadataAndGetsAnIndependentSessionId() {
+        val chat = ChatSession("one", "A", listOf(PlainText("Hi")), BackgroundParticle.SNOWFLAKE)
+        val original = FeedItem(chat, sender, "Preview", 6, 20, Weekday.Fr, FeedStatus.HOLD)
+        val next = original.copy(session = chat.copy(sessionID = "two"))
+        val feed = Feed("Test", listOf(original, next))
+        val rows = feed.duplicateAt(0).items
+        assertEquals(2, feed.items.size)
+        assertEquals(3, rows.map { it.session.sessionID }.distinct().size)
+        assertEquals(original, rows[0])
+        assertEquals(original, rows[1].copy(session = rows[1].session.copy(sessionID = "one")))
+        assertEquals(next, rows[2])
     }
 
     @Test
