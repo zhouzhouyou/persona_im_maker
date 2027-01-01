@@ -27,6 +27,7 @@ abstract class BaseViewModel<S: ViewState, E: ViewEvent, U: UIEvent>(
     private val reducer: Reducer<S, E>
 ): ViewModel() {
     private val _stateFlow = MutableStateFlow(initialState)
+    protected val currentState: S get() = _stateFlow.value
     val state: StateFlow<S> by lazy {
         _stateFlow.onStart {
             viewModelScope.launch {

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.yuri.im.json.PimListFile
 import com.yuri.im.json.PimSessionFile
 import com.yuri.im.schema.*
+import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
 import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
 import com.yuri.persona_im_maker.chat.session.feed.bindLegacySteps
 import kotlinx.coroutines.*
@@ -83,11 +84,27 @@ internal class Draft<T : Any>(
     }
 }
 
+/** Keep answers bound to the original question and position for this editor visit.
+ * Restoring the entry via undo reinstates its choices, including different answers on repeat visits. */
+internal class LinkedReplies(
+    val id: String, entries: List<ChatSessionEntry>, private val original: List<PlaybackStep>,
+) {
+    private val prompts = entries.withIndex().filter { it.value.chatMessage is ReplyOptions }
+        .associate { it.index to it.value }
+
+    fun stepsFor(entries: List<ChatSessionEntry>): List<PlaybackStep> = original.map { step ->
+        if (step.sessionId != id || step.replies.isEmpty()) step
+        else step.copy(replies = step.replies.filterKeys { position ->
+            prompts[position]?.let { it == entries.getOrNull(position) } == true
+        })
+    }
+}
+
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
     val list = Draft("feed.piml", Feed("", emptyList()), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode)
     var preview by mutableStateOf<FeedPlayback?>(null)
-    var linkedId: String? = null
+    var linked: LinkedReplies? = null
 
     init {
         for (draft in listOf(single, list)) viewModelScope.launch {
@@ -96,16 +113,13 @@ internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
         }
     }
 
-    fun updateLinked(chat: ChatSession) {
+    fun updateLinked(chat: ChatSession, entries: List<ChatSessionEntry>) {
+        val binding = linked ?: return
         val feed = list.value
-        val index = feed.items.indexOfFirst { it.session.sessionID == linkedId }
+        val index = feed.items.indexOfFirst { it.session.sessionID == binding.id }
         if (index < 0) return
         val row = feed.items[index]
-        val steps = if (row.session.messages == chat.messages) feed.steps else feed.steps.map { step ->
-            if (step.sessionId != linkedId) step else step.copy(replies = step.replies.filterKeys { index ->
-                chat.messages.getOrNull(index) == row.session.messages.getOrNull(index)
-            })
-        }
+        val steps = binding.stepsFor(entries)
         list.update(feed.copy(steps = steps, items = feed.items.toMutableList().apply {
             set(index, row.copy(session = chat.copy(sessionID = row.session.sessionID)))
         }))

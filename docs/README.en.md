@@ -20,6 +20,8 @@ Tap a message to edit it. Use **＋** to add a message, send an image or create 
 
 Tap the magnifying glass to find a sender, message or reply. Enter `#30` to jump to message 30.
 
+Use the curved arrows to undo or redo message edits. Each drag or batch counts as one edit. Press Ctrl or ⌘ + Z to undo and add Shift to redo.
+
 ## Build a feed
 
 Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.

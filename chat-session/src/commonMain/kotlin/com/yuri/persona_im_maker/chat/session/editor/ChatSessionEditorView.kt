@@ -1,6 +1,10 @@
 package com.yuri.persona_im_maker.chat.session.editor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -176,6 +180,8 @@ internal fun ChatSessionEditorView(
             }
         ) { paddingValues ->
             ChatSessionEditorContent(
+                history = model.history,
+                restore = model::restoreMessages,
                 paddingValues = paddingValues,
                 draft = draft,
                 quick = { quick = true },
@@ -307,6 +313,8 @@ private fun ChatSessionEditorMenuActions(
 
 @Composable
 private fun ChatSessionEditorContent(
+    history: MessageHistory,
+    restore: (Boolean) -> Int?,
     paddingValues: PaddingValues,
     draft: Draft<*>,
     quick: () -> Unit,
@@ -320,12 +328,32 @@ private fun ChatSessionEditorContent(
     isManagementMode: Boolean,
     updateChatMessageEditDialogState: (ChatMessageEditScreenState) -> Unit,
 ) {
+    var searching by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
+    val keys = remember { FocusRequester() }
+    var reveal by remember { mutableStateOf<Int?>(null) }
+    fun restoreEdit(redo: Boolean) {
+        reveal = restore(redo)
+    }
+    LaunchedEffect(searching, entries) {
+        if (!searching && !editingName) keys.requestFocus()
+        val index = reveal ?: return@LaunchedEffect
+        reveal = null
+        val list = getEntriesLazyListState()
+        val item = list.layoutInfo.visibleItemsInfo.find { it.key == entries.getOrNull(index)?.id }
+        if (item == null || item.offset < 0 || item.offset + item.size > list.layoutInfo.viewportEndOffset) {
+            list.scrollToItem(index)
+        }
+    }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues)
+        modifier = Modifier.fillMaxSize().padding(paddingValues).focusRequester(keys)
+            .onPreviewKeyEvent { key ->
+                if (editingName || searching || (!key.isCtrlPressed && !key.isMetaPressed) || key.isAltPressed ||
+                    (key.key != Key.Z && key.key != Key.Y)) return@onPreviewKeyEvent false
+                if (key.type == KeyEventType.KeyDown) restoreEdit(key.key == Key.Y || key.isShiftPressed)
+                true
+            }.focusable()
     ) {
-        var searching by remember { mutableStateOf(false) }
         var selectedId by remember { mutableStateOf<Int?>(null) }
         if (searching) {
             MessageSearch(entries, getEntriesLazyListState(), { selectedId = it }) {
@@ -338,23 +366,33 @@ private fun ChatSessionEditorContent(
                     value = name,
                     onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
                     label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onFocusChanged { editingName = it.isFocused },
                     singleLine = true
                 )
                 BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
                     sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                EditorAction(MyIconPack.Search, stringResource(ChatSessionRes.string.search_messages),
-                    enabled = entries.isNotEmpty()) { searching = true }
-                DraftButton(draft)
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                val wide = maxWidth >= 416.dp
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (wide) Text(stringResource(ChatSessionRes.string.list_title_conversations),
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    EditorAction(MyIconPack.Undo, stringResource(ChatSessionRes.string.undo_messages), history.canUndo) { restoreEdit(false) }
+                    EditorAction(MyIconPack.Redo, stringResource(ChatSessionRes.string.redo_messages), history.canRedo) { restoreEdit(true) }
+                    if (!wide) Spacer(Modifier.weight(1f))
+                    EditorAction(MyIconPack.Search, stringResource(ChatSessionRes.string.search_messages),
+                        enabled = entries.isNotEmpty()) { searching = true }
+                    DraftButton(draft)
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = quick, contentPadding = PaddingValues(horizontal = if (wide) 20.dp else 10.dp)) {
+                        Text(stringResource(ChatSessionRes.string.script_title))
+                    }
+                }
             }
         }
         ChatMessageList(
+            onDrag = history::drag,
             selectedId = selectedId,
             onPlay = playHere,
             listState = getEntriesLazyListState,

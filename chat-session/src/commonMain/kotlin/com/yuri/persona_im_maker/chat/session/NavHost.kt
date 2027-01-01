@@ -110,13 +110,13 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     }
     LaunchedEffect(linkedEditor) {
         linkedEditor.state.collect {
-            if (it.linkedId != null && it.linkedId == projects.linkedId) projects.updateLinked(it.toSession())
+            if (it.linkedId != null && it.linkedId == projects.linked?.id) projects.updateLinked(it.toSession(), it.entries)
         }
     }
     LaunchedEffect(backStack.lastOrNull(), projects.list.ready) {
         if (backStack.lastOrNull() == ChatSessionManage) {
             projects.preview = null
-            projects.linkedId = null
+            projects.linked = null
         }
         // A restored navigation stack can outlive the in-memory project after process death.
         while ((backStack.lastOrNull() is PlayFeedChat || backStack.lastOrNull() == PreviewFeed) && projects.preview == null) {
@@ -136,8 +136,8 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     }
     fun link(index: Int) {
         val session = projects.list.value.items[index].session
-        projects.linkedId = session.sessionID
-        linkedEditor.replaceSession(session, linking = true)
+        val entries = linkedEditor.replaceSession(session, linking = true)
+        projects.linked = LinkedReplies(session.sessionID, entries, projects.list.value.steps)
     }
     val twoPaneStrategy = rememberTwoPaneSceneStrategy<NavKey>(
         allowTwoPane = (backStack.lastOrNull() as? ChatSessionDisplay)?.layout != PlaybackLayout.FULL_SCREEN
@@ -171,7 +171,7 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
                 if (!projects.list.ready) return@entry LinearProgressIndicator()
                 val row = feed.items.getOrNull(route.index) ?: return@entry
                 LaunchedEffect(row.session.sessionID) {
-                    if (projects.linkedId != row.session.sessionID) link(route.index)
+                    if (projects.linked?.id != row.session.sessionID) link(route.index)
                 }
                 ChatSessionEditorView(linkedEditor,
                     preferred = row.sender,

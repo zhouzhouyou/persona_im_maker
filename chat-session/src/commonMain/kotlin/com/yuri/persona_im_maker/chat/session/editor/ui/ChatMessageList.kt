@@ -54,6 +54,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
 fun ChatMessageList(
+    onDrag: (Boolean) -> Unit,
     selectedId: Int?,
     listState: () -> LazyListState,
     entries: List<ChatSessionEntry>,
@@ -77,6 +78,7 @@ fun ChatMessageList(
         items(entries, key = { it.id }) {
             ReorderableItem(reorderableLazyListState, key = it.id) { isDragging ->
                 ChatMessageCard(
+                    onDrag = onDrag,
                     selected = it.id == selectedId,
                     entry = it,
                     image = (it.chatMessage as? ImageMessage)?.imageId?.let(images::get),
@@ -93,6 +95,7 @@ fun ChatMessageList(
 
 @Composable
 fun ChatMessageCard(
+    onDrag: (Boolean) -> Unit,
     selected: Boolean,
     entry: ChatSessionEntry,
     image: ImageAsset?,
@@ -114,7 +117,7 @@ fun ChatMessageCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isManagementMode) {
-                DraggableIndicator(scope)
+                DraggableIndicator(scope, onDrag)
                 Spacer(modifier = Modifier.width(16.dp))
             }
 

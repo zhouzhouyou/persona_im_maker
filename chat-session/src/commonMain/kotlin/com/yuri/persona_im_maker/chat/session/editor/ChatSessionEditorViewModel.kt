@@ -217,10 +217,27 @@ class ChatSessionEditorViewModel(
         )
     }
 
-    private var entryID = initialState.entries.size
+    internal val history = MessageHistory()
+    private var entryID = (initialState.entries.maxOfOrNull { it.id } ?: -1) + 1
+
+    private fun snapshot() = ChatSessionEditorViewEvent.UpdateEntries(currentState.entries, currentState.images)
+
+    private fun commit(edit: ChatSessionEditorViewEvent.UpdateEntries, move: Boolean = false) {
+        history.record(snapshot(), edit, move)
+        sendEvent(edit)
+    }
+
+    internal fun restoreMessages(redo: Boolean): Int? {
+        val current = snapshot()
+        val next = history.restore(current, redo) ?: return null
+        val changed = next.entries.indices.firstOrNull { next.entries[it] != current.entries.getOrNull(it) }
+            ?: next.entries.lastIndex.takeIf { it >= 0 }
+        sendEvent(next)
+        return changed
+    }
 
     private fun updateEntries(entries: List<ChatSessionEntry>, image: ImageAsset? = null) {
-        val resources = state.value.images.toMutableMap()
+        val resources = currentState.images.toMutableMap()
         val existing = image?.let { asset -> resources.values.firstOrNull {
             it.mimeType == asset.mimeType && it.width == asset.width && it.height == asset.height && it.bytes.contentEquals(asset.bytes)
         } ?: asset.also { resources[it.id] = it } }
@@ -235,16 +252,19 @@ class ChatSessionEditorViewModel(
             viewModelScope.launch { toast(getString(ChatSessionRes.string.image_session_limit)) }
             return
         }
-        sendEvent(ChatSessionEditorViewEvent.UpdateEntries(content, referenced))
+        commit(ChatSessionEditorViewEvent.UpdateEntries(content, referenced))
     }
 
-    fun replaceSession(session: ChatSession, linking: Boolean = false) {
-        sendEvent(ChatSessionEditorViewEvent.ReplaceSession(session, session.mapToChatSessionEntryList(), linking))
+    fun replaceSession(session: ChatSession, linking: Boolean = false): List<ChatSessionEntry> {
+        history.clear()
+        val entries = session.mapToChatSessionEntryList()
+        sendEvent(ChatSessionEditorViewEvent.ReplaceSession(session, entries, linking))
+        return entries
     }
 
     fun showFileResult(message: String) = toast(message)
 
-    fun buildChatSession(): ChatSession = state.value.toSession()
+    fun buildChatSession(): ChatSession = currentState.toSession()
 
     suspend fun saveForPlayback() = chatSessionRepo.add(buildChatSession())
 
@@ -281,7 +301,7 @@ class ChatSessionEditorViewModel(
 
             is ChatSessionEditorUIEvent.AddEntry -> {
                 updateEntries(
-                    state.value.entries + ChatSessionEntry(
+                    currentState.entries + ChatSessionEntry(
                         id = entryID++,
                         chatMessage = event.chatMessage
                     ),
@@ -291,13 +311,13 @@ class ChatSessionEditorViewModel(
 
             is ChatSessionEditorUIEvent.DeleteEntry -> {
                 updateEntries(
-                    state.value.entries.filterNot { it.id == event.id }
+                    currentState.entries.filterNot { it.id == event.id }
                 )
             }
 
             is ChatSessionEditorUIEvent.ModifyEntry -> {
                 updateEntries(
-                    state.value.entries.map {
+                    currentState.entries.map {
                         if (it.id == event.id) {
                             it.copy(
                                 chatMessage = event.chatMessage
@@ -311,16 +331,16 @@ class ChatSessionEditorViewModel(
             }
 
             is ChatSessionEditorUIEvent.MoveEntry -> {
-                val current = state.value
+                val current = currentState
                 val reordered = current.entries.moveEntry(event.id, event.targetId)
                 if (reordered !== current.entries) {
-                    sendEvent(ChatSessionEditorViewEvent.UpdateEntries(reordered, current.images))
+                    commit(ChatSessionEditorViewEvent.UpdateEntries(reordered, current.images), move = true)
                 }
             }
 
-            is ChatSessionEditorUIEvent.Append -> sendEvent(
+            is ChatSessionEditorUIEvent.Append -> commit(
                 ChatSessionEditorViewEvent.UpdateEntries(
-                    state.value.entries + event.messages.map { it.mapToChatSessionEntry() }, state.value.images
+                    currentState.entries + event.messages.map { it.mapToChatSessionEntry() }, currentState.images
                 )
             )
             is ChatSessionEditorUIEvent.UpdateFavoriteSender -> {
