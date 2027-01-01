@@ -13,6 +13,7 @@ object PimListFile {
         val name: String,
         val background: JsonBackgroundParticle,
         val items: List<Row>,
+        val script: String = "",
     )
 
     @Serializable
@@ -31,7 +32,7 @@ object PimListFile {
             Row("sessions/$index.pim", item.sender.toJsonMessageSender(), item.summary,
                 item.month, item.day, item.weekday.name, item.status.name)
         }
-        val manifest = Json.encodeToString(Manifest(1, feed.name, feed.background.toDto(), rows)).encodeToByteArray()
+        val manifest = Json.encodeToString(Manifest(1, feed.name, feed.background.toDto(), rows, feed.script)).encodeToByteArray()
         require(manifest.size <= 1024 * 1024) { "Feed manifest is too large" }
         val entries = linkedMapOf("feed.json" to manifest)
         var total = manifest.size.toLong()
@@ -55,6 +56,6 @@ object PimListFile {
             FeedItem(PimSessionFile.decode(entries.getValue(row.path)), row.sender.toMessageSender(),
                 row.summary, row.month, row.day, Weekday.valueOf(row.weekday), FeedStatus.valueOf(row.status))
         }
-        return Feed(manifest.name, items, manifest.background.toModel())
+        return Feed(manifest.name, items, manifest.background.toModel(), manifest.script)
     }
 }

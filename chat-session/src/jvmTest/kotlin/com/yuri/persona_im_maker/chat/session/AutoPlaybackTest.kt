@@ -1,6 +1,7 @@
 package com.yuri.persona_im_maker.chat.session
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.yuri.im.schema.*
 import com.yuri.persona_im_maker.chat.session.play.ChatSessionView
@@ -22,7 +23,7 @@ class AutoPlaybackTest {
         }
         mainClock.advanceTimeBy(600)
         onNodeWithText("First").assertExists()
-        onNodeWithText("1.0×").performClick()
+        onNode(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo(1f, .5f..2f, 14))).performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
         mainClock.advanceTimeBy(100)
         onNodeWithText("1.5×").assertExists()
         onNodeWithText(start).performClick()

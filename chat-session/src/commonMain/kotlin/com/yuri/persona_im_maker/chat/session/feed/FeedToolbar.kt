@@ -28,14 +28,13 @@ internal fun FeedToolbar(
     loadFeed: () -> Unit,
     saveFeed: () -> Unit,
     image: () -> Unit,
-    movie: (Boolean) -> Unit,
+    movie: () -> Unit,
 ) {
     val imports = listOf(Command(ChatSessionRes.string.feed_load_chat, loadChat),
         Command(ChatSessionRes.string.feed_load, loadFeed))
     val media = Section(ChatSessionRes.string.feed_media, listOf(
         Command(ChatSessionRes.string.feed_image, image),
-        Command(ChatSessionRes.string.feed_movie) { movie(false) },
-        Command(ChatSessionRes.string.feed_full) { movie(true) },
+        Command(ChatSessionRes.string.feed_movie, movie),
     ))
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
         // Five standard targets and two wider buttons with dropdown arrows.
@@ -55,7 +54,12 @@ internal fun FeedToolbar(
                 MenuButton(MyIconPack.MoreVert, ChatSessionRes.string.more_actions,
                     if (populated) listOf(files, media) else listOf(files), grouped = true)
             }
-            EditorAction(MyIconPack.Play, stringResource(ChatSessionRes.string.feed_play), enabled = populated, onClick = play)
+            MenuButton(MyIconPack.Play, ChatSessionRes.string.feed_play, listOf(Section(
+                ChatSessionRes.string.feed_play, listOf(
+                    Command(ChatSessionRes.string.feed_manual, play),
+                    Command(ChatSessionRes.string.feed_script, movie),
+                ),
+            )), enabled = populated, arrow = false)
             EditorAction(MyIconPack.Add, stringResource(ChatSessionRes.string.feed_add), primary = true, onClick = add)
         }
     }
@@ -68,10 +72,11 @@ private fun MenuButton(
     sections: List<Section>,
     enabled: Boolean = true,
     grouped: Boolean = false,
+    arrow: Boolean = !grouped,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        EditorAction(icon, stringResource(description), enabled = enabled, dropdown = !grouped) { expanded = true }
+        EditorAction(icon, stringResource(description), enabled = enabled, dropdown = arrow) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             sections.forEachIndexed { index, section ->
                 if (grouped) {

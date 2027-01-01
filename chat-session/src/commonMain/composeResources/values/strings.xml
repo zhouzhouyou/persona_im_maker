@@ -76,7 +76,7 @@
     <string name="append_script">Append %1$d</string>
     <string name="export_png">Export long image · PNG</string>
     <string name="export_mov">Export video · MOV</string>
-    <string name="video_hint">720 × 1280 silent video. Confirm the filename before recording. Keep the window active while the video is written.</string>
+    <string name="video_hint">Silent video. Keep this window active while recording.</string>
     <string name="render_video">Render video</string>
     <string name="render_limit">Too long to export. Split the conversation and try again.</string>
     <string name="media_saved">File exported</string>
@@ -87,10 +87,6 @@
     <string name="video_empty_reply">Edit this message to add a valid reply.</string>
     <string name="video_missing_reply">Choose a reply for each prompt first.</string>
     <string name="video_download_notice">The browser will stream the video to temporary storage and download it when complete. Allow enough free space and keep this page open.</string>
-    <string name="movie_download_notice">First use requires the video writer (about 4 KB). It downloads from this site after confirmation. Your chat stays on this device.</string>
-    <string name="movie_downloading">Loading…</string>
-    <string name="movie_download_confirm">Load and continue</string>
-    <string name="movie_download_failed">Could not load the video writer. Check your connection and retry.</string>
     <string name="feed_editor">Edit feed</string>
     <string name="feed_done">Back to feed</string>
     <string name="feed_back">Back</string>
@@ -102,8 +98,7 @@
     <string name="feed_load">Import list · PIML</string>
     <string name="feed_save">Export list · PIML</string>
     <string name="feed_image">Feed screenshot · PNG</string>
-    <string name="feed_movie">Feed animation · MOV</string>
-    <string name="feed_full">Feed and chats · MOV</string>
+    <string name="feed_movie">List video · MOV</string>
     <string name="feed_summary">Preview (defaults to last message)</string>
     <string name="feed_month">Month</string>
     <string name="feed_day">Day</string>
@@ -114,10 +109,8 @@
     <string name="feed_remove">Remove this chat and its messages?</string>
     <string name="feed_play">Play feed</string>
     <string name="feed_no_chat">Add messages first</string>
-    <string name="feed_prompt">Chat %1$d · %2$s</string>
+    <string name="feed_prompt">Step %1$d · Chat %2$d · %3$s</string>
     <string name="feed_replace">Replace</string>
-    <string name="feed_movie_hint">Open each chat in order and return to the feed after playback.</string>
-    <string name="feed_list_hint">Highlight each chat in order.</string>
     <string name="home_title">Choose a mode</string>
     <string name="home_feed">Chat list</string>
     <string name="home_single">Single chat</string>
@@ -138,4 +131,22 @@
     <string name="feed_import">Import</string>
     <string name="feed_files">Project files</string>
     <string name="feed_media">Images and videos</string>
+    <string name="feed_manual">Browse manually</string>
+    <string name="feed_script">Autoplay script</string>
+    <string name="play_speed">Playback speed</string>
+    <string name="video_size">Resolution</string>
+    <string name="size_custom">Custom</string>
+    <string name="video_width">Width (px)</string>
+    <string name="video_height">Height (px)</string>
+    <string name="size_error">Use 128–8192 pixels per side and up to 16 megapixels.</string>
+    <string name="script_preview">Preview</string>
+    <string name="script_order">Playback order</string>
+    <string name="script_add">Add step</string>
+    <string name="step_open">Open</string>
+    <string name="step_back">Back</string>
+    <string name="step_focus">Focus</string>
+    <string name="script_browse_all">Browse all</string>
+    <string name="script_open_all">Open all nonempty chats</string>
+    <string name="script_guide">Use a number to jump, 1-3 to browse, or Open 2:3-5 for messages 3 to 5 in chat 2.</string>
+    <string name="script_invalid">Check the chat, message range or return position in “%1$s”.</string>
 </resources>

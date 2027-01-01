@@ -9,8 +9,6 @@ internal fun interface MovieDestination {
     suspend fun record(block: suspend (MovieSink) -> Unit)
 }
 
-internal expect fun needsMovieDownload(): Boolean
-internal expect suspend fun loadMovieSupport()
 internal expect suspend fun pickMovieDestination(name: String): MovieDestination?
 
 /** One self-sized mdat per JPEG allows forward-only writes, including Android content URIs. */

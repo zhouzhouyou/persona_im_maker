@@ -30,4 +30,5 @@ data class Feed(
     val name: String,
     val items: List<FeedItem>,
     val background: BackgroundParticle = BackgroundParticle.NONE,
+    val script: String = "",
 )

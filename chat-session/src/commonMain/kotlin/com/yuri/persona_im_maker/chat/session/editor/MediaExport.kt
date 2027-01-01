@@ -17,6 +17,8 @@ import com.yuri.im.ui.resource.utils.LocalPreparedImages
 import com.yuri.persona_im_maker.chat.session.*
 import com.yuri.persona_im_maker.chat.session.feed.FeedScene
 import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
+import com.yuri.persona_im_maker.chat.session.feed.Visit
+import com.yuri.persona_im_maker.chat.session.feed.runScript
 import com.yuri.persona_im_maker.chat.session.play.PlaybackScene
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import kotlinx.coroutines.*
@@ -31,13 +33,23 @@ internal data class MediaRequest(
     val replyChoices: Map<Int, Int> = emptyMap(),
     val destination: MovieDestination? = null,
     val feed: Feed? = null,
-    val includeChats: Boolean = false,
+    val visits: List<Visit> = emptyList(),
+    val resolution: VideoSize = VideoSize.Default,
 )
 
 private const val WIDTH = 720
-private const val HEIGHT = 1280
 private const val MAX_HEIGHT = 32000
-private val exportDensity = Density(2f)
+internal data class VideoSize(val width: Int, val height: Int) {
+    val valid get() = width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_000_000
+    val density get() = Density(minOf(width / 360f, height / 480f))
+    override fun toString() = "$width × $height"
+
+    companion object {
+        val Default = VideoSize(720, 1280)
+        val presets = listOf(Default, VideoSize(540, 960), VideoSize(1080, 1920), VideoSize(1440, 2560),
+            VideoSize(1080, 1080), VideoSize(1280, 720), VideoSize(1920, 1080))
+    }
+}
 
 @Composable
 internal fun MediaExport(
@@ -48,14 +60,14 @@ internal fun MediaExport(
     imageReady: (ByteArray) -> Unit,
 ) {
     var count by remember { mutableIntStateOf(0) }
-    val total = request.feed?.items?.size ?: request.session.messages.size
+    val total = if (request.feed != null && request.video) request.visits.size else request.feed?.items?.size ?: request.session.messages.size
     val playerTextStyle = LocalTextStyle.current
     AlertDialog(
         onDismissRequest = cancel,
         title = { Text(stringResource(if (request.video) ChatSessionRes.string.export_mov else ChatSessionRes.string.export_png)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LinearProgressIndicator(progress = { count.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { count.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
                 Text("$count / $total")
                 // Keep the recording node inside the visible dialog even in a two-pane editor.
                 CompositionLocalProvider(LocalTextStyle provides playerTextStyle) {
@@ -71,13 +83,14 @@ private suspend fun preparePhotos(
     session: ChatSession,
     messages: List<ChatMessage> = session.messages,
     cached: Map<String, ImageBitmap> = emptyMap(),
+    targetWidth: Int = WIDTH,
 ): Map<String, ImageBitmap> = withContext(Dispatchers.Default) {
     var pixels = 0L
     messages.filterIsInstance<ImageMessage>().map { it.imageId }.distinct().associateWith { id ->
         ensureActive()
         cached[id]?.let { return@associateWith it }
         val asset = session.images.getValue(id)
-        val ratio = minOf(1f, WIDTH.toFloat() / maxOf(asset.width, asset.height))
+        val ratio = minOf(1f, targetWidth.toFloat() / maxOf(asset.width, asset.height))
         val size = IntSize((asset.width * ratio).toInt().coerceAtLeast(1), (asset.height * ratio).toInt().coerceAtLeast(1))
         pixels += size.width.toLong() * size.height
         if (pixels > 16_000_000) throw MediaTooLarge()
@@ -97,10 +110,12 @@ private fun MediaCapture(
     videoSaved: () -> Unit,
     imageReady: (ByteArray) -> Unit,
 ) = key(request) {
+    val resolution = request.resolution
+    val exportDensity = resolution.density
     CompositionLocalProvider(LocalDensity provides exportDensity) {
         val session = request.session
         val state = rememberTranscriptState(session)
-        val feed = remember { request.feed?.let(::FeedPlayback) }
+        val feed = remember { request.feed?.let { FeedPlayback(it, request.visits.firstOrNull()?.row ?: 0) } }
         var active by remember { mutableStateOf<RecordedChat?>(null) }
         val layer = rememberGraphicsLayer()
         var photos by remember { mutableStateOf<Map<String, ImageBitmap>?>(null) }
@@ -132,7 +147,7 @@ private fun MediaCapture(
                         )
                     }
                 }) { children, constraints ->
-                    val bounds = if (request.video || feed != null) Constraints.fixed(WIDTH, HEIGHT)
+                    val bounds = if (request.video || feed != null) Constraints.fixed(resolution.width, resolution.height)
                         else Constraints(minWidth = WIDTH, maxWidth = WIDTH, maxHeight = MAX_HEIGHT + 1)
                     val scene = children.single().measure(bounds)
                     layout(constraints.minWidth, constraints.minHeight) { scene.place(0, 0) }
@@ -143,7 +158,7 @@ private fun MediaCapture(
         LaunchedEffect(request) {
             try {
                 if (!request.video && session.messages.size > MAX_HEIGHT / 32) throw MediaTooLarge()
-                if (request.video && !session.hasAllReplies(request.replyChoices)) {
+                if (request.video && !request.hasAllReplies()) {
                     failed(getString(ChatSessionRes.string.video_missing_reply))
                     return@LaunchedEffect
                 }
@@ -156,14 +171,14 @@ private fun MediaCapture(
                 }
                 if (request.video) {
                     checkNotNull(request.destination).record { sink ->
-                        val movie = JpegMovie(WIDTH, HEIGHT, sink)
+                        val movie = JpegMovie(resolution.width, resolution.height, sink)
                         photos = emptyMap()
                         suspend fun recordChat(chat: RecordedChat, onMessage: (Int) -> Unit) {
                             val messages = chat.session.messages
                             recordPlayback(chat, request.speed, onMessage, movie, ::capture) { index ->
                                 // Retain the viewport plus two rows, including for very long feeds.
-                                val first = (index - HEIGHT / 180 - 2).coerceAtLeast(0)
-                                photos = preparePhotos(chat.session, messages.subList(first, index + 1), photos.orEmpty())
+                                val first = (index - (resolution.height / (90 * exportDensity.density)).toInt() - 2).coerceAtLeast(0)
+                                photos = preparePhotos(chat.session, messages.subList(first, index + 1), photos.orEmpty(), resolution.width)
                             }
                         }
                         if (feed == null) {
@@ -230,30 +245,16 @@ private suspend fun recordFeed(
     }
 
     var offset = 0
-    playback.feed.items.forEachIndexed { index, item ->
-        playback.selected = index
-        if (index > 0) {
-            val list = playback.list
-            val layout = list.layoutInfo
-            val row = layout.visibleItemsInfo.firstOrNull { it.index == index }
-            if (row == null || row.offset + row.size > layout.viewportEndOffset) {
-                launch { list.animateScrollToItem(index, -layout.viewportSize.height / 3) }
-            }
-        }
-        showList((1100 / request.speed).toInt() + if (index == 0) 450 else 0)
-        val chat = item.session
-        if (request.includeChats && chat.messages.isNotEmpty()) {
+    playback.runScript(request.visits, request.speed, ::showList, showChat = { chat ->
+        if (chat == null) display(null)
+        else {
             val answers = chat.localReplies(offset, request.replyChoices)
-            playback.statuses[index] = FeedStatus.READ
             coroutineScope {
-                display(RecordedChat(chat, TranscriptState(chat, exportDensity, this), answers))
+                display(RecordedChat(chat, TranscriptState(chat, request.resolution.density, this), answers))
             }
             offset += chat.messages.size
-            display(null)
-            showList(850)
         }
-        progress(index + 1)
-    }
+    }, progress = progress)
 }
 
 /** Advance the real player on its frame clock. Sample durations include time spent encoding. */

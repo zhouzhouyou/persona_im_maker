@@ -42,8 +42,8 @@ internal fun Feed.duplicateAt(index: Int): Feed {
     return copy(items = items.toMutableList().apply { add(index + 1, duplicate) })
 }
 
-internal fun Feed.exportSession(full: Boolean) = ChatSession(
-    "feed", name.ifBlank { "Feed" }, if (full) items.flatMap { it.session.messages } else emptyList(), background,
+internal fun Feed.exportSession() = ChatSession(
+    "feed", name.ifBlank { "Feed" }, emptyList(), background,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,8 +139,8 @@ internal fun FeedEditor(
                         exports.save(bytes, feed.name.ifBlank { "Feed" }, "piml")
                     }
                 },
-                image = { exports.rendering = MediaRequest(feed.exportSession(false), false, 1f, feed = feed) },
-                movie = { full -> exports.video(feed.exportSession(full), feed, full) },
+                image = { exports.rendering = MediaRequest(feed.exportSession(), false, 1f, feed = feed) },
+                movie = { exports.video(feed.exportSession(), feed) },
             )
         },
     ) { padding ->
@@ -205,7 +205,7 @@ internal fun FeedEditor(
                 }) { Text(stringResource(if (replace) ChatSessionRes.string.feed_replace else ChatSessionRes.string.btn_delete)) }
             })
     }
-    exports.Dialogs(::notify)
+    exports.Dialogs(::notify) { update(feed.copy(script = it)) }
     if (busy) FileProgress()
 }
 

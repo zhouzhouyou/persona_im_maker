@@ -33,16 +33,16 @@ lengths show the line number and prevent a partial append.
 
 Tap a message card to edit it. Its play button previews the conversation starting
 at that message. The toolbar plays the entire conversation. Auto play waits for
-a reply selection, then continues to the last message. The speed button cycles
-through 0.5×, 1×, 1.5× and 2× reading speeds.
+a reply selection, then continues to the last message. The speed slider runs from 0.5× to 2× in 0.1× increments.
 
 ## PNG and MOV exports
 
 The overflow menu supports three local file exports. PIM retains the editable
 session. PNG renders the entire conversation at 720 px wide (up to 32,000 px
-high). MOV creates a silent 720 × 1280 QuickTime Photo-JPEG video.
-Both exports capture the playback composables at 2×
-density without controls or system insets. PNG lays out every settled message
+high). MOV creates a silent QuickTime Photo-JPEG video. The default is 720 × 1280.
+Choose a preset or enter custom dimensions (128 to 8192 pixels per side,
+up to 16 million pixels per frame). The player lays out the scene for that
+aspect ratio. Both exports omit controls and system insets. PNG lays out every settled message
 including reply options. MOV records the real player in real time, including
 scrolling, image reveals, typing and particles. Choose the reply for each prompt before
 recording. The video highlights and sends the chosen replies without changing
@@ -52,10 +52,8 @@ without selecting one. PNG prepares up to 16 million photo pixels at once.
 
 ## Streaming and browser storage
 
-The web client ships without FFmpeg. Its small file writer is dynamically
-imported from the same site only after confirmation in the video settings.
-The page shares one download, caches it for the page lifetime and offers
-retry after failure. A worker is fetched only if OPFS requires synchronous
+The web client loads its small file writer with the page and ships without FFmpeg.
+A worker is fetched only if OPFS requires synchronous
 writes. Deploy both `movie-output.js` and `movie-writer.js` beside `index.html`.
 
 Choose a video filename before recording. Each JPEG is written to a separate
@@ -134,6 +132,15 @@ project. Import validates all references and images before replacing the feed.
 
 Opening a chat marks it read. Leaving a question unanswered shows HOLD and
 reopening the chat resumes the question. Starting a new preview restores the
-authored statuses. The PNG captures the first screen. The list movie scrolls
-through the entries. The full movie visits each nonempty chat in order and
-returns to the list after each one. Choose all replies before recording.
+authored statuses. The PNG captures the first screen.
+The optional `script` field in `feed.json` stores the playback order. Numbers
+refer to current row positions, starting at 1. Separate steps with arrows,
+commas or line breaks. Both Chinese and English commands work.
+
+- `3 → 7` jumps between rows. `3-7` visits each row and `7-3` reverses direction.
+- `Open 2` plays chat 2. `Open 2:3` starts at message 3 and `Open 2:3-5`
+  stops after message 5. Empty chats can only be highlighted.
+- `Back` returns to the list. A subsequent visit also returns automatically.
+  End with `Back` to finish the video on the list.
+- Preview waits at each question. Export requires a reply for every occurrence,
+  including repeated visits. Editing the order can reset the selected answers.

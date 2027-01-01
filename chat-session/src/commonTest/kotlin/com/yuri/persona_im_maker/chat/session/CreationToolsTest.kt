@@ -13,7 +13,9 @@ import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
 import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
-import com.yuri.persona_im_maker.chat.session.play.nextSpeed
+import com.yuri.persona_im_maker.chat.session.feed.compileScript
+import com.yuri.persona_im_maker.chat.session.editor.VideoSize
+import com.yuri.persona_im_maker.chat.session.editor.MediaRequest
 import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
 import com.yuri.persona_im_maker.chat.session.feed.duplicateAt
 import kotlin.test.*
@@ -158,8 +160,45 @@ class CreationToolsTest {
     }
 
     @Test
+    fun scriptCanJumpReverseReturnAndRevisitWithoutEditingTheList() {
+        val chat = ChatSession("1", "", listOf(PlainText("A"), PlainText("B"), PlainText("C")), BackgroundParticle.NONE)
+        val feed = Feed("list", (1..5).map { FeedItem(chat.copy(sessionID = it.toString()), sender) })
+        val plan = feed.compileScript("5-3 → 1 → 打开 4:2-3 → 返回 → Open 4 → Back → 打开 2")
+        assertNull(plan.error)
+        assertEquals(listOf(4, 3, 2, 0, 3, 3, 1), plan.visits.map { it.row })
+        assertEquals(chat.messages.drop(1), plan.visits[4].chat?.messages)
+        assertTrue(plan.visits[4].back)
+        assertFalse(plan.visits.last().back)
+        assertEquals(chat.messages, feed.items[3].session.messages)
+        for (bad in listOf("0", "6", "1-9", "open 1:3-2", "打开 2:1-4", "1 → 返回", "open 2, back, back")) {
+            assertNotNull(feed.compileScript(bad).error, bad)
+        }
+    }
+
+    @Test
+    fun onlyOpenedRangesRequireRepliesAndRepeatVisitsAreIndependent() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("id", "", listOf(question, PlainText("Hi"), question), BackgroundParticle.NONE)
+        val feed = Feed("Test", listOf(FeedItem(chat, sender)))
+        val visits = feed.compileScript("1 → 打开 1:2-3 → 返回 → 打开 1:1-1").visits
+        val request = MediaRequest(chat, true, 1f, feed = feed, visits = visits)
+        assertFalse(request.copy(replyChoices = mapOf(1 to 1)).hasAllReplies())
+        assertTrue(request.copy(replyChoices = mapOf(1 to 1, 2 to 0)).hasAllReplies())
+        assertFalse(request.copy(replyChoices = mapOf(1 to 1, 2 to 4)).hasAllReplies())
+        assertTrue(request.copy(visits = feed.compileScript("1").visits).hasAllReplies())
+    }
+
+    @Test
+    fun customVideoSizeRejectsInvalidDimensions() {
+        assertTrue(VideoSize.presets.all { it.valid })
+        assertTrue(VideoSize(480, 800).valid)
+        assertFalse(VideoSize(0, 1280).valid)
+        assertFalse(VideoSize(8192, 8192).valid)
+        assertEquals(2f, VideoSize.Default.density.density)
+    }
+
+    @Test
     fun readingTimeScalesWithSpeedAndRespectsPhotoAnimation() {
-        assertEquals(listOf(1f, 1.5f, 2f, 0.5f, 1f), generateSequence(1f, ::nextSpeed).take(5).toList())
         val short = PlainText("Hi")
         assertEquals(messageDuration(short, 1f), 2 * messageDuration(short, 2f))
         assertTrue(messageDuration(PlainText("Longer"), 1f) > messageDuration(short, 1f))

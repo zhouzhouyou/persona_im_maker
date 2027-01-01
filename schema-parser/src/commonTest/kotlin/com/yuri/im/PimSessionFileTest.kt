@@ -21,6 +21,8 @@ class PimSessionFileTest {
         val feed = Feed("旅行", listOf(row, row.copy(sender = MessageSenderSelf, status = FeedStatus.READ)), BackgroundParticle.SNOWFLAKE)
         val bytes = PimListFile.encode(feed)
         assertEquals(feed, PimListFile.decode(bytes))
+        val scripted = feed.copy(script = "2-1 → 打开 2:1-3 → 返回")
+        assertEquals(scripted, PimListFile.decode(PimListFile.encode(scripted)))
         val entries = StoredZip.decode(bytes, feed = true)
         assertEquals(session(), PimSessionFile.decode(entries.getValue("sessions/1.pim")))
         assertFailsWith<IllegalArgumentException> { PimSessionFile.decode(bytes) }

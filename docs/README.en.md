@@ -20,15 +20,17 @@ Tap a message to edit it. Use **＋** to add a message, send an image or create 
 
 ## Build a feed
 
-Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot, a feed animation or a video with all chats. On narrow screens, open **⋮** for these actions.
+Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.
+
+Choose **Play → Autoplay script** in the list. Use **Add step** or type `1-3 → Open 2 → Back → Open 4:2-5` to browse the first three rows, open chat 2, return and play messages 2 through 5 from chat 4. Positions start at 1 and follow the current list order.
 
 ## Play and share
 
-Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Tap the speed button to change the pace.
+Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
 
 - **Back up or transfer.** To keep a separate copy, use **⋮ → Export session · PIM**. Reopen the `.pim` file with **⋮ → Import**.
 - **Share an image.** Choose the PNG export in **⋮** to save the full conversation.
-- **Share a video.** Choose the MOV export in **⋮**, select your replies and speed, then confirm the filename. Keep the page open until recording finishes.
+- **Share a video.** Choose the MOV export in **⋮**, select your replies, speed and resolution, then confirm the filename. Keep the page open until recording finishes.
 
 ---
 

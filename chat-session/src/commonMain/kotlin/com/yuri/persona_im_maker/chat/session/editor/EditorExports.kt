@@ -29,26 +29,24 @@ internal class EditorExports {
         exportBytes = bytes
     }
 
-    fun video(session: ChatSession, list: Feed? = null, full: Boolean = false) {
-        videoSettings = MediaRequest(session, true, videoSpeed, feed = list, includeChats = full)
+    fun video(session: ChatSession, list: Feed? = null) {
+        videoSettings = MediaRequest(session, true, videoSpeed, feed = list)
     }
 
     @Composable
-    fun Dialogs(notify: (String) -> Unit) {
+    fun Dialogs(notify: (String) -> Unit, updateScript: (String) -> Unit = {}) {
         val coroutineScope = rememberCoroutineScope()
         videoSettings?.let { settings ->
-            var choices by remember(settings) { mutableStateOf(emptyMap<Int, Int>()) }
             VideoSettings(
-                settings.session, videoSpeed, choices,
-                feed = settings.feed, includeChats = settings.includeChats,
+                settings.session, videoSpeed,
+                feed = settings.feed, updateScript = updateScript,
                 onSpeed = { videoSpeed = it },
-                onChoice = { index, option -> choices = choices + (index to option) },
                 dismiss = { videoSettings = null },
                 render = {
                     videoSettings = null
                     extension = "mov"
                     exportFilename = safeName(it.session.alias)
-                    pendingVideo = it.copy(feed = settings.feed, includeChats = settings.includeChats)
+                    pendingVideo = it
                 },
             )
         }
