@@ -97,7 +97,9 @@ fun ChatSessionView(
                 }) {
                     Text(stringResource(if (auto) ChatSessionRes.string.pause_auto else ChatSessionRes.string.start_auto), color = Color.White)
                 }
-                SpeedSlider(speed, { speed = it }, Modifier.width(174.dp).padding(end = 12.dp), dark = true)
+                if (auto) {
+                    SpeedSlider(speed, { speed = it }, Modifier.width(174.dp).padding(end = 12.dp), dark = true)
+                }
             }
         }
     }
