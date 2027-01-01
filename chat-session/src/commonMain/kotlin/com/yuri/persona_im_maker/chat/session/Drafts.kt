@@ -29,6 +29,8 @@ internal class Draft<T : Any>(
     private val decode: (ByteArray) -> T,
     private val encode: (T) -> ByteArray,
 ) {
+    var ready by mutableStateOf(false)
+        private set
     var value by mutableStateOf(initial)
         private set
     var status by mutableStateOf(SaveStatus.EMPTY)
@@ -37,11 +39,14 @@ internal class Draft<T : Any>(
 
     suspend fun load() {
         try {
-            val bytes = store.read(key) ?: return
-            value = withContext(Dispatchers.Default) { decode(bytes) }
-            status = SaveStatus.SAVED
+            val bytes = store.read(key)
+            if (bytes != null) {
+                value = withContext(Dispatchers.Default) { decode(bytes) }
+                status = SaveStatus.SAVED
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Throwable) { status = SaveStatus.UNREADABLE }
+        ready = true
     }
 
     fun update(next: T) {
@@ -81,20 +86,13 @@ internal class Draft<T : Any>(
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
     val list = Draft("feed.piml", Feed("", emptyList()), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode)
-    var ready by mutableStateOf(false)
-        private set
     var preview by mutableStateOf<FeedPlayback?>(null)
     var linkedId: String? = null
 
     init {
-        viewModelScope.launch {
-            coroutineScope {
-                launch { single.load() }
-                launch { list.load() }
-            }
-            ready = true
-            launch { single.writeChanges() }
-            launch { list.writeChanges() }
+        for (draft in listOf(single, list)) viewModelScope.launch {
+            draft.load()
+            draft.writeChanges()
         }
     }
 

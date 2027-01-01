@@ -8,6 +8,7 @@ import com.yuri.im.schema.*
 import codes.chrishorner.personasns.MessagesState
 import com.yuri.persona_im_maker.chat.session.editor.hasAllReplies
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
+import com.yuri.persona_im_maker.chat.session.editor.findMessages
 import com.yuri.persona_im_maker.chat.session.editor.moveEntry
 import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
@@ -186,6 +187,25 @@ class CreationToolsTest {
         assertTrue(request.copy(replyChoices = mapOf(1 to 1, 2 to 0)).hasAllReplies())
         assertFalse(request.copy(replyChoices = mapOf(1 to 1, 2 to 4)).hasAllReplies())
         assertTrue(request.copy(visits = feed.compileScript("1").visits).hasAllReplies())
+    }
+
+    @Test
+    fun messageSearchUsesVisiblePositionsAndCoversAllMessageTypes() {
+        val entries = listOf(
+            ChatSessionEntry(99, PlainText("Hello")),
+            ChatSessionEntry(15, ReplyOptions(listOf("Yes", "No"))),
+            ChatSessionEntry(7, ImageMessage(sender, "test")),
+            ChatSessionEntry(4, ReceiveMessage(sender, content = "hello there")),
+        )
+        fun find(text: String) = entries.findMessages(text, mapOf(sender to "龙司"), "图片")
+        assertEquals(listOf(0, 3), find(" HELLO "))
+        assertEquals(listOf(1), find("No"))
+        assertEquals(listOf(2), find("图片"))
+        assertEquals(listOf(2, 3), find("龙司"))
+        assertEquals(listOf(3), find("#4"))
+        assertTrue(find("#0").isEmpty())
+        assertTrue(find("#99").isEmpty())
+        assertTrue(find(" ").isEmpty())
     }
 
     @Test

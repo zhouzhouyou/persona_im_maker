@@ -117,7 +117,7 @@ internal fun ChatSessionEditorView(
         }
     }
 
-    val focusRequester = FocusRequester()
+    val focusRequester = remember { FocusRequester() }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -325,25 +325,37 @@ private fun ChatSessionEditorContent(
             .fillMaxSize()
             .padding(paddingValues)
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextField(
-                value = name,
-                onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
-                label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-            BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
-                sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
+        var searching by remember { mutableStateOf(false) }
+        var selectedId by remember { mutableStateOf<Int?>(null) }
+        if (searching) {
+            MessageSearch(entries, getEntriesLazyListState(), { selectedId = it }) {
+                searching = false
+                selectedId = null
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextField(
+                    value = name,
+                    onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
+                    label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
+                    sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                EditorAction(MyIconPack.Search, stringResource(ChatSessionRes.string.search_messages),
+                    enabled = entries.isNotEmpty()) { searching = true }
+                DraftButton(draft)
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            DraftButton(draft)
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
-        }
         ChatMessageList(
+            selectedId = selectedId,
             onPlay = playHere,
             listState = getEntriesLazyListState,
             entries = entries,

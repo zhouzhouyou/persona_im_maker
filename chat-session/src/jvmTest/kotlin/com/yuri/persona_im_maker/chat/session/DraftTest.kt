@@ -11,6 +11,29 @@ class DraftTest {
     private val chat = ChatSession("id", "single", listOf(PlainText("hi")), BackgroundParticle.NONE)
 
     @Test
+    fun loadingOneDraftDoesNotBlockAnotherOrOverwriteTheSession() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val store = object : DraftStore {
+            override suspend fun read(key: String): ByteArray? {
+                if (key == "slow") release.await()
+                return if (key == "slow") PimSessionFile.encode(chat) else null
+            }
+            override suspend fun write(key: String, bytes: ByteArray) = error("unexpected write")
+        }
+        fun draft(key: String) = Draft(key, chat.copy(alias = "sample"), store, PimSessionFile::decode, PimSessionFile::encode)
+        val slow = draft("slow")
+        val fast = draft("fast")
+        val loading = launch(start = CoroutineStart.UNDISPATCHED) { slow.load() }
+        fast.load()
+        assertTrue(fast.ready)
+        assertFalse(slow.ready)
+        release.complete(Unit)
+        loading.join()
+        assertTrue(slow.ready)
+        assertEquals(chat, slow.value)
+    }
+
+    @Test
     fun continuousTypingHasBoundedWritesAndPersistsTheLastEdit() = runBlocking {
         val saved = mutableListOf<String>()
         val store = object : DraftStore {
@@ -62,6 +85,7 @@ class DraftTest {
         val draft = Draft("chat.pim", chat, store, PimSessionFile::decode, PimSessionFile::encode)
         draft.load()
         draft.update(chat.copy(alias = "edit"))
+        assertTrue(draft.ready)
         assertEquals(SaveStatus.UNREADABLE, draft.status)
         val writer = launch { draft.writeChanges() }
         draft.save()

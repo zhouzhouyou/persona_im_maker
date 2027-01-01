@@ -151,6 +151,13 @@
     <string name="message_span">Messages %1$d–%2$d</string>
     <string name="reply_count">Replies %1$d / %2$d</string>
     <string name="after_chat">Return to the list after playback</string>
+    <string name="draft_loading">Loading draft…</string>
+    <string name="search_messages">Find messages</string>
+    <string name="search_hint">Text, sender or #number</string>
+    <string name="match_prev">Previous match</string>
+    <string name="match_next">Next match</string>
+    <string name="close_search">Close search</string>
+    <string name="no_matches">No matches</string>
     <string name="chat_search">Search chats</string>
     <string name="clear_search">Clear search</string>
     <string name="no_chats_found">No matching chats. Try a name or message preview.</string>

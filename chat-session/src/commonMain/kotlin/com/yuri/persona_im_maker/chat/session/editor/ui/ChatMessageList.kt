@@ -54,6 +54,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
 fun ChatMessageList(
+    selectedId: Int?,
     listState: () -> LazyListState,
     entries: List<ChatSessionEntry>,
     images: Map<String, ImageAsset>,
@@ -76,6 +77,7 @@ fun ChatMessageList(
         items(entries, key = { it.id }) {
             ReorderableItem(reorderableLazyListState, key = it.id) { isDragging ->
                 ChatMessageCard(
+                    selected = it.id == selectedId,
                     entry = it,
                     image = (it.chatMessage as? ImageMessage)?.imageId?.let(images::get),
                     isManagementMode = isManagementMode,
@@ -91,6 +93,7 @@ fun ChatMessageList(
 
 @Composable
 fun ChatMessageCard(
+    selected: Boolean,
     entry: ChatSessionEntry,
     image: ImageAsset?,
     isManagementMode: Boolean,
@@ -101,6 +104,8 @@ fun ChatMessageCard(
 ) {
     Card(
         onClick = onEdit,
+        colors = if (selected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer) else CardDefaults.cardColors(),
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {

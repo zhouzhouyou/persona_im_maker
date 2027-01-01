@@ -26,3 +26,10 @@ val MyIconPack.Home get() = home
 val MyIconPack.Copy get() = copy
 val MyIconPack.Image get() = image
 val MyIconPack.Back get() = back
+
+private val search by lazy { symbol("search", "M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z") }
+private val up by lazy { symbol("expand_less", "M296-296 240-352 480-592 720-352 664-296 480-480Z") }
+private val down by lazy { symbol("expand_more", "M480-344 240-584 296-640 480-456 664-640 720-584Z") }
+val MyIconPack.Search get() = search
+val MyIconPack.ExpandLess get() = up
+val MyIconPack.ExpandMore get() = down
