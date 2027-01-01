@@ -12,13 +12,14 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 
 @Composable
 internal fun DraggableIndicator(
-    scope: ReorderableCollectionItemScope
+    scope: ReorderableCollectionItemScope,
+    onDrag: (Boolean) -> Unit = {},
 ) {
     Icon(
         MyIconPack.DragIndicator,
         contentDescription = stringResource(ChatSessionRes.string.drag_handle),
         modifier = with(scope) {
-            Modifier.draggableHandle()
+            Modifier.draggableHandle(onDragStarted = { onDrag(true) }, onDragStopped = { onDrag(false) })
         }
     )
 }

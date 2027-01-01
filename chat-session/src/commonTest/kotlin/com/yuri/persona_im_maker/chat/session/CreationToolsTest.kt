@@ -8,6 +8,7 @@ import com.yuri.im.schema.*
 import codes.chrishorner.personasns.MessagesState
 import com.yuri.persona_im_maker.chat.session.editor.hasAllReplies
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
+import com.yuri.persona_im_maker.chat.session.editor.findMessages
 import com.yuri.persona_im_maker.chat.session.editor.moveEntry
 import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
@@ -186,6 +187,49 @@ class CreationToolsTest {
         assertTrue(request.copy(replyChoices = mapOf(1 to 1, 2 to 0)).hasAllReplies())
         assertFalse(request.copy(replyChoices = mapOf(1 to 1, 2 to 4)).hasAllReplies())
         assertTrue(request.copy(visits = feed.compileScript("1").visits).hasAllReplies())
+    }
+
+    @Test
+    fun messageSearchUsesVisiblePositionsAndCoversAllMessageTypes() {
+        val entries = listOf(
+            ChatSessionEntry(99, PlainText("Hello")),
+            ChatSessionEntry(15, ReplyOptions(listOf("Yes", "No"))),
+            ChatSessionEntry(7, ImageMessage(sender, "test")),
+            ChatSessionEntry(4, ReceiveMessage(sender, content = "hello there")),
+        )
+        fun find(text: String) = entries.findMessages(text, mapOf(sender to "龙司"), "图片")
+        assertEquals(listOf(0, 3), find(" HELLO "))
+        assertEquals(listOf(1), find("No"))
+        assertEquals(listOf(2), find("图片"))
+        assertEquals(listOf(2, 3), find("龙司"))
+        assertEquals(listOf(3), find("#4"))
+        assertTrue(find("#0").isEmpty())
+        assertTrue(find("#99").isEmpty())
+        assertTrue(find(" ").isEmpty())
+    }
+
+    @Test
+    fun chatSearchKeepsOriginalRowNumbers() {
+        val chat = ChatSession("a", "Night", listOf(PlainText("hello")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf(FeedItem(chat, sender),
+            FeedItem(chat.copy(sessionID = "b", alias = "Afternoon"), MessageSenderSelf, "周末")))
+        val names = mapOf<MessageSender, String>(sender to "龙司", MessageSenderSelf to "我")
+        assertEquals(listOf(1), feed.matchingChats("noon", names))
+        assertEquals(listOf(1), feed.matchingChats("周末", names))
+        assertEquals(listOf(0), feed.matchingChats("HELLO", names))
+        assertEquals(listOf(0), feed.matchingChats("龙司", names))
+        assertEquals(listOf(0, 1), feed.matchingChats("", names))
+        assertTrue(feed.matchingChats("missing", names).isEmpty())
+    }
+
+    @Test
+    fun pendingReplySkipsExcludedAndAnsweredQuestions() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val messages = listOf(question, question, PlainText("Hello"), question, ReplyOptions(listOf("")))
+        val step = PlaybackStep("a", start = 1, end = 3, replies = mapOf(1 to 0))
+        assertEquals(3, step.pendingReply(messages))
+        assertNull(step.copy(end = 2).pendingReply(messages))
+        assertEquals(4, step.copy(end = null).pendingReply(messages))
     }
 
     @Test

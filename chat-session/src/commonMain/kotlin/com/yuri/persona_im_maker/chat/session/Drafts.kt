@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.yuri.im.json.PimListFile
 import com.yuri.im.json.PimSessionFile
 import com.yuri.im.schema.*
+import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
 import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
 import com.yuri.persona_im_maker.chat.session.feed.bindLegacySteps
 import kotlinx.coroutines.*
@@ -29,36 +30,49 @@ internal class Draft<T : Any>(
     private val decode: (ByteArray) -> T,
     private val encode: (T) -> ByteArray,
 ) {
+    var ready by mutableStateOf(false)
+        private set
     var value by mutableStateOf(initial)
         private set
     var status by mutableStateOf(SaveStatus.EMPTY)
         private set
-    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val changes = Channel<Boolean>(Channel.CONFLATED)
 
     suspend fun load() {
         try {
-            val bytes = store.read(key) ?: return
-            value = withContext(Dispatchers.Default) { decode(bytes) }
-            status = SaveStatus.SAVED
+            val bytes = store.read(key)
+            if (bytes != null) {
+                value = withContext(Dispatchers.Default) { decode(bytes) }
+                status = SaveStatus.SAVED
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Throwable) { status = SaveStatus.UNREADABLE }
+        ready = true
     }
 
     fun update(next: T) {
         if (next == value) return
         value = next
-        if (status != SaveStatus.UNREADABLE) save()
+        if (status != SaveStatus.UNREADABLE) requestWrite(immediate = false)
     }
 
-    fun save() {
+    fun save() = requestWrite(immediate = true)
+
+    private fun requestWrite(immediate: Boolean) {
         status = SaveStatus.SAVING
-        changes.trySend(Unit)
+        changes.trySend(immediate)
     }
 
     suspend fun writeChanges() {
         for (change in changes) {
-            delay(200)
-            changes.tryReceive()
+            // Wait for a typing pause, but checkpoint sustained edits once a second.
+            // Explicit saves bypass the wait and writes already in progress always finish.
+            if (!change) withTimeoutOrNull(1000) {
+                while (true) {
+                    val immediate = withTimeoutOrNull(200) { changes.receive() } ?: break
+                    if (immediate) break
+                }
+            }
             val snapshot = value
             try {
                 val bytes = withContext(Dispatchers.Default) { encode(snapshot) }
@@ -70,36 +84,42 @@ internal class Draft<T : Any>(
     }
 }
 
+/** Keep answers bound to the original question and position for this editor visit.
+ * Restoring the entry via undo reinstates its choices, including different answers on repeat visits. */
+internal class LinkedReplies(
+    val id: String, entries: List<ChatSessionEntry>, private val original: List<PlaybackStep>,
+) {
+    private val prompts = entries.withIndex().filter { it.value.chatMessage is ReplyOptions }
+        .associate { it.index to it.value }
+
+    fun stepsFor(entries: List<ChatSessionEntry>): List<PlaybackStep> = original.map { step ->
+        if (step.sessionId != id || step.replies.isEmpty()) step
+        else step.copy(replies = step.replies.filterKeys { position ->
+            prompts[position]?.let { it == entries.getOrNull(position) } == true
+        })
+    }
+}
+
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
     val list = Draft("feed.piml", Feed("", emptyList()), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode)
-    var ready by mutableStateOf(false)
-        private set
     var preview by mutableStateOf<FeedPlayback?>(null)
-    var linkedId: String? = null
+    var linked: LinkedReplies? = null
 
     init {
-        viewModelScope.launch {
-            coroutineScope {
-                launch { single.load() }
-                launch { list.load() }
-            }
-            ready = true
-            launch { single.writeChanges() }
-            launch { list.writeChanges() }
+        for (draft in listOf(single, list)) viewModelScope.launch {
+            draft.load()
+            draft.writeChanges()
         }
     }
 
-    fun updateLinked(chat: ChatSession) {
+    fun updateLinked(chat: ChatSession, entries: List<ChatSessionEntry>) {
+        val binding = linked ?: return
         val feed = list.value
-        val index = feed.items.indexOfFirst { it.session.sessionID == linkedId }
+        val index = feed.items.indexOfFirst { it.session.sessionID == binding.id }
         if (index < 0) return
         val row = feed.items[index]
-        val steps = if (row.session.messages == chat.messages) feed.steps else feed.steps.map { step ->
-            if (step.sessionId != linkedId) step else step.copy(replies = step.replies.filterKeys { index ->
-                chat.messages.getOrNull(index) == row.session.messages.getOrNull(index)
-            })
-        }
+        val steps = binding.stepsFor(entries)
         list.update(feed.copy(steps = steps, items = feed.items.toMutableList().apply {
             set(index, row.copy(session = chat.copy(sessionID = row.session.sessionID)))
         }))

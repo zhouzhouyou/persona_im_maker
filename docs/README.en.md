@@ -18,6 +18,12 @@ Ann: See you at four!
 
 Tap a message to edit it. Use **＋** to add a message, send an image or create reply choices for yourself.
 
+Tap the magnifying glass to find a sender, message or reply. Enter `#30` to jump to message 30.
+
+Drag the six dots beside a message to reorder it. Tap them to move it up, down, to the top or to the bottom.
+
+Use the curved arrows to undo or redo message edits. Each drag or batch counts as one edit. Press Ctrl or ⌘ + Z to undo and add Shift to redo.
+
 ## Build a feed
 
 Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.
@@ -26,7 +32,7 @@ Choose **Play → Playback order**. Use **Move cursor** to pick a start and dest
 
 ## Play and share
 
-Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
+Use the top play button to start from the beginning, or the button beside a message to start there. Playback controls start hidden. Long-press the conversation or press **P** to show or hide them. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
 
 - **Back up or transfer.** To keep a separate copy, use **⋮ → Export session · PIM**. Reopen the `.pim` file with **⋮ → Import**.
 - **Share an image.** Choose the PNG export in **⋮** to save the full conversation.

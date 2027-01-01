@@ -4,6 +4,8 @@ import Sns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -44,6 +46,7 @@ fun ChatSessionView(
 ) {
 
     val focusRequester = remember { FocusRequester() }
+    var controls by remember(chatSession) { mutableStateOf(false) }
     var auto by remember(chatSession) { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     val last = transcriptState.entries.lastOrNull()
@@ -51,6 +54,7 @@ fun ChatSessionView(
     LaunchedEffect(auto, speed, last) {
         if (!auto || last?.message is ReplyOptions) return@LaunchedEffect
         if (finished) {
+            controls = false
             auto = false
             return@LaunchedEffect
         }
@@ -61,30 +65,47 @@ fun ChatSessionView(
         transcriptState.advance()
     }
 
+    fun advance() {
+        if (!auto) controls = false
+        if (transcriptState.entries.lastOrNull()?.message !is ReplyOptions) transcriptState.advance()
+    }
+
     val modifier = Modifier.onPlaybackKey(
         hasReplyOptions = { transcriptState.entries.lastOrNull()?.message is ReplyOptions },
-        advance = transcriptState::advance,
+        advance = ::advance,
     )
 
     LaunchedEffect(transcriptState) {
         if (transcriptState.entries.isEmpty()) transcriptState.advance()
-        if (transcriptState.entries.lastOrNull()?.message !is ReplyOptions) focusRequester.requestFocus()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Removing a focused pause button must not disable playback shortcuts.
+    LaunchedEffect(controls, last?.message is ReplyOptions) {
+        if (!controls && transcriptState.entries.lastOrNull()?.message !is ReplyOptions) focusRequester.requestFocus()
+    }
+
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        if (event.key != Key.P || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) false
+        else {
+            if (event.type == KeyEventType.KeyUp) controls = !controls
+            true
+        }
+    }) {
         PlaybackScene(
             chatSession, transcriptState.entries,
             selectOption = transcriptState::selectOption,
             navBack = navBack,
             modifier = Modifier.fillMaxSize().then(modifier)
                 .focusRequester(focusRequester)
-                .clickable(
-                    onClick = { if (transcriptState.entries.lastOrNull()?.message !is ReplyOptions) transcriptState.advance() },
+                .combinedClickable(
+                    onClick = ::advance,
+                    onLongClick = { controls = !controls },
+                    onLongClickLabel = stringResource(ChatSessionRes.string.playback_controls),
                     indication = null,
                     interactionSource = interactionSource,
                 ),
         )
-        Surface(
+        if (controls) Surface(
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(12.dp),
             shape = RoundedCornerShape(24.dp),
             color = Color.Black.copy(alpha = .86f),
@@ -93,11 +114,14 @@ fun ChatSessionView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
                     if (!auto && finished && last?.message !is ReplyOptions) transcriptState.advance()
+                    if (auto) controls = false
                     auto = !auto
                 }) {
                     Text(stringResource(if (auto) ChatSessionRes.string.pause_auto else ChatSessionRes.string.start_auto), color = Color.White)
                 }
-                SpeedSlider(speed, { speed = it }, Modifier.width(174.dp).padding(end = 12.dp), dark = true)
+                if (auto) {
+                    SpeedSlider(speed, { speed = it }, Modifier.width(174.dp).padding(end = 12.dp), dark = true)
+                }
             }
         }
     }

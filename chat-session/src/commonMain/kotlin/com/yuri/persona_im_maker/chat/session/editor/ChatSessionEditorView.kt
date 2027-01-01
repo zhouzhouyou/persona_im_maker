@@ -1,6 +1,10 @@
 package com.yuri.persona_im_maker.chat.session.editor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -57,9 +61,6 @@ internal fun ChatSessionEditorView(
     }
     // The standalone and linked editors share favorites but have different view models.
     LaunchedEffect(model) { model.refreshFavoriteSenders() }
-    var isManagementMode by remember {
-        mutableStateOf(false)
-    }
 
     var dialogState: ChatMessageEditScreenState by remember {
         mutableStateOf(ChatMessageEditScreenState.None)
@@ -113,11 +114,11 @@ internal fun ChatSessionEditorView(
     val entriesLazyListState = rememberLazyListState()
     val fabVisible by remember {
         derivedStateOf {
-            !isManagementMode && (entriesLazyListState.firstVisibleItemIndex == 0 || entriesLazyListState.canScrollForward)
+            entriesLazyListState.firstVisibleItemIndex == 0 || entriesLazyListState.canScrollForward
         }
     }
 
-    val focusRequester = FocusRequester()
+    val focusRequester = remember { FocusRequester() }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -144,8 +145,6 @@ internal fun ChatSessionEditorView(
                             rowScope = this,
                             speaker = speaker,
                             openFeed = openFeed,
-                            isManagementMode = isManagementMode,
-                            updateManagementMode = { isManagementMode = it },
                             sendUIEvent = model::sendUIEvent,
                             updateChatMessageEditScreenState = { dialogState = it },
                             importSessionFile = { if (!fileBusy) filePicker.launch() },
@@ -176,6 +175,8 @@ internal fun ChatSessionEditorView(
             }
         ) { paddingValues ->
             ChatSessionEditorContent(
+                history = model.history,
+                restore = model::restoreMessages,
                 paddingValues = paddingValues,
                 draft = draft,
                 quick = { quick = true },
@@ -186,7 +187,6 @@ internal fun ChatSessionEditorView(
                 getEntriesLazyListState = { entriesLazyListState },
                 entries = state.entries,
                 images = state.images,
-                isManagementMode = isManagementMode,
                 updateChatMessageEditDialogState = { dialogState = it },
             )
         }
@@ -229,8 +229,6 @@ private fun ChatSessionEditorMenuActions(
     rowScope: RowScope,
     speaker: MessageSender,
     openFeed: (() -> Unit)?,
-    isManagementMode: Boolean,
-    updateManagementMode: (Boolean) -> Unit,
     sendUIEvent: (ChatSessionEditorUIEvent) -> Unit,
     updateChatMessageEditScreenState: (ChatMessageEditScreenState) -> Unit,
     importSessionFile: () -> Unit,
@@ -261,15 +259,6 @@ private fun ChatSessionEditorMenuActions(
         EditorAction(MyIconPack.Add, stringResource(ChatSessionRes.string.btn_new)) {
             updateChatMessageEditScreenState(ChatMessageEditScreenState.New(speaker))
         }
-        IconButton(onClick = { updateManagementMode(!isManagementMode) }) {
-            Icon(
-                if (isManagementMode) MyIconPack.Check else MyIconPack.Reorder,
-                contentDescription = if (isManagementMode) stringResource(ChatSessionRes.string.btn_exit_management_mode) else stringResource(
-                    ChatSessionRes.string.btn_management_mode
-                )
-            )
-        }
-
         MoreMenuActions(
             buildList {
                 if (openFeed != null) add(MoreMenuAction.Action(ChatSessionRes.string.feed_editor, onClick = openFeed))
@@ -307,6 +296,8 @@ private fun ChatSessionEditorMenuActions(
 
 @Composable
 private fun ChatSessionEditorContent(
+    history: MessageHistory,
+    restore: (Boolean) -> Int?,
     paddingValues: PaddingValues,
     draft: Draft<*>,
     quick: () -> Unit,
@@ -317,38 +308,78 @@ private fun ChatSessionEditorContent(
     getEntriesLazyListState: () -> LazyListState,
     entries: List<ChatSessionEntry>,
     images: Map<String, ImageAsset>,
-    isManagementMode: Boolean,
     updateChatMessageEditDialogState: (ChatMessageEditScreenState) -> Unit,
 ) {
+    var searching by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
+    val keys = remember { FocusRequester() }
+    var reveal by remember { mutableStateOf<Int?>(null) }
+    fun restoreEdit(redo: Boolean) {
+        reveal = restore(redo)
+    }
+    LaunchedEffect(searching, entries) {
+        if (!searching && !editingName) keys.requestFocus()
+        val index = reveal ?: return@LaunchedEffect
+        reveal = null
+        val list = getEntriesLazyListState()
+        val item = list.layoutInfo.visibleItemsInfo.find { it.key == entries.getOrNull(index)?.id }
+        if (item == null || item.offset < 0 || item.offset + item.size > list.layoutInfo.viewportEndOffset) {
+            list.scrollToItem(index)
+        }
+    }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues)
+        modifier = Modifier.fillMaxSize().padding(paddingValues).focusRequester(keys)
+            .onPreviewKeyEvent { key ->
+                if (editingName || searching || (!key.isCtrlPressed && !key.isMetaPressed) || key.isAltPressed ||
+                    (key.key != Key.Z && key.key != Key.Y)) return@onPreviewKeyEvent false
+                if (key.type == KeyEventType.KeyDown) restoreEdit(key.key == Key.Y || key.isShiftPressed)
+                true
+            }.focusable()
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextField(
-                value = name,
-                onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
-                label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-            BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
-                sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
+        var selectedId by remember { mutableStateOf<Int?>(null) }
+        if (searching) {
+            MessageSearch(entries, getEntriesLazyListState(), { selectedId = it }) {
+                searching = false
+                selectedId = null
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextField(
+                    value = name,
+                    onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
+                    label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
+                    modifier = Modifier.weight(1f).onFocusChanged { editingName = it.isFocused },
+                    singleLine = true
+                )
+                BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
+                    sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                val wide = maxWidth >= 416.dp
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (wide) Text(stringResource(ChatSessionRes.string.list_title_conversations),
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    EditorAction(MyIconPack.Undo, stringResource(ChatSessionRes.string.undo_messages), history.canUndo) { restoreEdit(false) }
+                    EditorAction(MyIconPack.Redo, stringResource(ChatSessionRes.string.redo_messages), history.canRedo) { restoreEdit(true) }
+                    if (!wide) Spacer(Modifier.weight(1f))
+                    EditorAction(MyIconPack.Search, stringResource(ChatSessionRes.string.search_messages),
+                        enabled = entries.isNotEmpty()) { searching = true }
+                    DraftButton(draft)
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = quick, contentPadding = PaddingValues(horizontal = if (wide) 20.dp else 10.dp)) {
+                        Text(stringResource(ChatSessionRes.string.script_title))
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            DraftButton(draft)
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
-        }
         ChatMessageList(
+            onDrag = history::drag,
+            selectedId = selectedId,
             onPlay = playHere,
             listState = getEntriesLazyListState,
             entries = entries,
             images = images,
-            isManagementMode = isManagementMode,
             onDelete = { sendUIEvent(ChatSessionEditorUIEvent.DeleteEntry(it.id)) },
             onEdit = {
                 updateChatMessageEditDialogState(ChatMessageEditScreenState.Modify(it))

@@ -96,36 +96,33 @@ private val config = SavedStateConfiguration {
 fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     val store = rememberDraftStore()
     val projects = viewModel { Projects(store, sample) }
-    if (!projects.ready) {
-        LinearProgressIndicator()
-        return
-    }
     val chatSessionRepo = TemporaryMemoryCache
     var revision by remember { mutableIntStateOf(0) }
     val backStack = rememberNavBackStack(config, Home)
     val feed = projects.list.value
-    val editor = viewModel(key = "single-chat") {
+    // Never seed the editor with example messages while the real draft is loading.
+    val editor = if (!projects.single.ready) null else viewModel(key = "single-chat") {
         ChatSessionEditorViewModel(settings, chatSessionRepo, initialState = projects.single.value.editorState())
     }
     val linkedEditor = viewModel(key = "feed-chat") { ChatSessionEditorViewModel(settings, chatSessionRepo) }
     LaunchedEffect(editor) {
-        editor.state.collect { projects.single.update(it.toSession()) }
+        editor?.state?.collect { projects.single.update(it.toSession()) }
     }
     LaunchedEffect(linkedEditor) {
         linkedEditor.state.collect {
-            if (it.linkedId != null && it.linkedId == projects.linkedId) projects.updateLinked(it.toSession())
+            if (it.linkedId != null && it.linkedId == projects.linked?.id) projects.updateLinked(it.toSession(), it.entries)
         }
     }
-    LaunchedEffect(backStack.lastOrNull()) {
+    LaunchedEffect(backStack.lastOrNull(), projects.list.ready) {
         if (backStack.lastOrNull() == ChatSessionManage) {
             projects.preview = null
-            projects.linkedId = null
+            projects.linked = null
         }
         // A restored navigation stack can outlive the in-memory project after process death.
         while ((backStack.lastOrNull() is PlayFeedChat || backStack.lastOrNull() == PreviewFeed) && projects.preview == null) {
             backStack.removeLastOrNull()
         }
-        if ((backStack.lastOrNull() as? EditFeedChat)?.index?.let { it !in feed.items.indices } == true) {
+        if (projects.list.ready && (backStack.lastOrNull() as? EditFeedChat)?.index?.let { it !in feed.items.indices } == true) {
             backStack.removeLastOrNull()
         }
     }
@@ -139,8 +136,8 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     }
     fun link(index: Int) {
         val session = projects.list.value.items[index].session
-        projects.linkedId = session.sessionID
-        linkedEditor.replaceSession(session, linking = true)
+        val entries = linkedEditor.replaceSession(session, linking = true)
+        projects.linked = LinkedReplies(session.sessionID, entries, projects.list.value.steps)
     }
     val twoPaneStrategy = rememberTwoPaneSceneStrategy<NavKey>(
         allowTwoPane = (backStack.lastOrNull() as? ChatSessionDisplay)?.layout != PlaybackLayout.FULL_SCREEN
@@ -156,6 +153,7 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
                     openSingle = { backStack.add(ChatSessionEdit(projects.single.value.sessionID)) })
             }
             entry<ChatSessionManage> {
+                if (!projects.list.ready) return@entry LinearProgressIndicator()
                 FeedEditor(feed, projects.list, update = projects.list::update,
                     edit = { index ->
                         link(index)
@@ -170,9 +168,10 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
             }
 
             entry<EditFeedChat>(metadata = TwoPaneScene.twoPane()) { route ->
+                if (!projects.list.ready) return@entry LinearProgressIndicator()
                 val row = feed.items.getOrNull(route.index) ?: return@entry
                 LaunchedEffect(row.session.sessionID) {
-                    if (projects.linkedId != row.session.sessionID) link(route.index)
+                    if (projects.linked?.id != row.session.sessionID) link(route.index)
                 }
                 ChatSessionEditorView(linkedEditor,
                     preferred = row.sender,
@@ -234,6 +233,7 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
             entry<ChatSessionEdit>(
                 metadata = TwoPaneScene.twoPane()
             ) {
+                if (editor == null) return@entry LinearProgressIndicator()
                 ChatSessionEditorView(
                     editor, draft = projects.single,
                     openFeed = {

@@ -43,18 +43,18 @@ internal fun ProjectHome(projects: Projects, openFeed: () -> Unit, openSingle: (
             Spacer(Modifier.height(24.dp))
             ModeCard(MyResourcePack.LogoIm, stringResource(ChatSessionRes.string.home_feed),
                 feed.name, stringResource(ChatSessionRes.string.home_sessions, feed.items.size),
-                projects.list.status, openFeed, Modifier.padding(end = 12.dp))
+                projects.list.status, projects.list.ready, openFeed, Modifier.padding(end = 12.dp))
             Spacer(Modifier.height(16.dp))
             ModeCard(MyResourcePack.Sns, stringResource(ChatSessionRes.string.home_single),
                 single.alias, stringResource(ChatSessionRes.string.home_messages, single.messages.size),
-                projects.single.status, openSingle, Modifier.padding(start = 12.dp))
+                projects.single.status, projects.single.ready, openSingle, Modifier.padding(start = 12.dp))
         }
     }
 }
 
 @Composable
 private fun ModeCard(icon: ImageVector, title: String, name: String, count: String,
-                     status: SaveStatus, open: () -> Unit, modifier: Modifier) {
+                     status: SaveStatus, ready: Boolean, open: () -> Unit, modifier: Modifier) {
     Row(modifier.fillMaxWidth().drawBehind {
         val edge = 20.dp.toPx()
         val panel = Path().apply {
@@ -66,16 +66,17 @@ private fun ModeCard(icon: ImageVector, title: String, name: String, count: Stri
         drawPath(panel, Color.White)
         panel.translate(androidx.compose.ui.geometry.Offset(-4.dp.toPx(), -4.dp.toPx()))
         drawPath(panel, Color.Black)
-    }.clickable(onClick = open).padding(start = 8.dp, end = 28.dp, top = 16.dp, bottom = 18.dp),
+    }.clickable(enabled = ready, onClick = open).padding(start = 8.dp, end = 28.dp, top = 16.dp, bottom = 18.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Image(icon, null, Modifier.width(86.dp).height(76.dp))
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 23.sp)
-            Text(listOf(name, count).filter { it.isNotBlank() }.joinToString(" · "),
+            Text(if (!ready) stringResource(ChatSessionRes.string.draft_loading) else listOf(name, count).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (status != SaveStatus.EMPTY) Text(saveLabel(status), color = Color.White, fontSize = 12.sp)
         }
-        Text("›", fontSize = 42.sp, color = Color.White, fontWeight = FontWeight.Black)
+        if (!ready) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+        else Text("›", fontSize = 42.sp, color = Color.White, fontWeight = FontWeight.Black)
     }
 }
 

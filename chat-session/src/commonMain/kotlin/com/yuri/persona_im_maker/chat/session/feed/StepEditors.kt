@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.yuri.im.schema.*
 import com.yuri.im.ui.resource.icon.MyIconPack
 import com.yuri.im.ui.resource.icon.myiconpack.Back
+import com.yuri.im.ui.resource.icon.myiconpack.Close
 import com.yuri.im.ui.resource.utils.EmbeddedImage
 import com.yuri.im.ui.resource.utils.ResourceUtil
 import com.yuri.persona_im_maker.chat.session.*
@@ -32,24 +33,53 @@ private fun StepHeader(title: String, back: () -> Unit, save: (() -> Unit)? = nu
     }
 }
 
+internal fun Feed.matchingChats(term: String, names: Map<MessageSender, String>): List<Int> =
+    items.indices.filter { index ->
+        val item = items[index]
+        term.isEmpty() || item.session.alias.contains(term, ignoreCase = true) ||
+            names[item.sender].orEmpty().contains(term, ignoreCase = true) ||
+            item.summary.ifBlank { item.session.messages.lastOrNull()?.text.orEmpty() }.contains(term, ignoreCase = true)
+    }
+
 @Composable
 internal fun ChatPicker(feed: Feed, allowEmpty: Boolean, select: (Int) -> Unit) {
-    LazyColumn(Modifier.fillMaxWidth()) {
-        itemsIndexed(feed.items) { index, item ->
-            val enabled = allowEmpty || item.session.messages.isNotEmpty()
-            Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { select(index) }.padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SenderImage(item.sender)
-                Column(Modifier.weight(1f)) {
-                    Text(item.title(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(item.previewText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var query by remember { mutableStateOf("") }
+    val term = query.trim()
+    val names = if (term.isEmpty()) emptyMap() else {
+        val senders = remember(feed) { feed.items.map { it.sender }.distinct() }
+        senders.associateWith { ResourceUtil.getSenderStringResource(it) }
+    }
+    val matches = remember(feed, term, names) { feed.matchingChats(term, names) }
+    Column(Modifier.fillMaxWidth()) {
+        if (feed.items.size > 8) {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                singleLine = true,
+                label = { Text(stringResource(ChatSessionRes.string.chat_search)) },
+                trailingIcon = if (query.isEmpty()) null else ({
+                    EditorAction(MyIconPack.Close, stringResource(ChatSessionRes.string.clear_search)) { query = "" }
+                }))
+        }
+        if (matches.isEmpty()) Text(stringResource(ChatSessionRes.string.no_chats_found), Modifier.padding(vertical = 12.dp))
+        val state = rememberLazyListState()
+        LaunchedEffect(term) { if (matches.isNotEmpty()) state.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxWidth(), state = state) {
+            items(matches, key = { it }) { index ->
+                val item = feed.items[index]
+                val enabled = allowEmpty || item.session.messages.isNotEmpty()
+                Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { select(index) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SenderImage(item.sender)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(item.previewText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (enabled) "${item.month}/${item.day}" else stringResource(ChatSessionRes.string.empty_chat),
+                        style = MaterialTheme.typography.labelMedium)
                 }
-                Text(if (enabled) "${item.month}/${item.day}  ›" else stringResource(ChatSessionRes.string.empty_chat),
-                    style = MaterialTheme.typography.labelMedium)
+                HorizontalDivider()
             }
-            HorizontalDivider()
         }
     }
 }
@@ -92,9 +122,19 @@ internal fun MoveStepEditor(feed: Feed, original: PlaybackStep?, dismiss: () -> 
     }
 }
 
+internal fun PlaybackStep.pendingReply(messages: List<ChatMessage>): Int? {
+    var first: Int? = null
+    for (index in start..(end ?: messages.lastIndex)) {
+        val prompt = messages.getOrNull(index) as? ReplyOptions ?: continue
+        if (prompt.options.none(String::isNotBlank)) return index
+        if (first == null && prompt.options.getOrNull(replies[index] ?: -1).isNullOrBlank()) first = index
+    }
+    return first
+}
+
 @Composable
 internal fun ChatStepEditor(
-    feed: Feed, original: PlaybackStep?, firstSelection: Int?, last: Boolean,
+    feed: Feed, original: PlaybackStep?, firstSelection: Int?, last: Boolean, findReply: Boolean,
     dismiss: () -> Unit, save: (PlaybackStep) -> Unit, onAll: () -> Unit,
 ) {
     var row by remember { mutableStateOf(firstSelection ?: feed.items.indices.find { feed.items[it].session.sessionID == original?.sessionId }) }
@@ -119,7 +159,10 @@ internal fun ChatStepEditor(
                 TextButton(onClick = { step = step.copy(start = 0, end = null) }) { Text(stringResource(ChatSessionRes.string.whole_chat)) }
                 TextButton(onClick = { row = null }) { Text(stringResource(ChatSessionRes.string.switch_chat)) }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberLazyListState(step.start),
+            val initial = remember(session.sessionID) {
+                if (findReply) step.pendingReply(messages) ?: step.start else step.start
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberLazyListState(initial),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(messages) { index, message ->
                     val included = index in step.start..end
