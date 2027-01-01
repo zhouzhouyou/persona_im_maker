@@ -127,6 +127,10 @@ fun ChatSessionView(
     }
 }
 
+// A held prompt shows the default cursor without committing an answer.
+internal fun ChatSession.replyHighlights(choices: Map<Int, Int>, hold: Boolean): Map<Int, Int> =
+    if (hold && messages.lastOrNull() is ReplyOptions) choices + (messages.lastIndex to 0) else choices
+
 /** The visual player, shared by interactive playback and both media exports. */
 @Composable
 internal fun PlaybackScene(
@@ -137,11 +141,12 @@ internal fun PlaybackScene(
     replyChoices: Map<Int, Int> = emptyMap(),
     navBack: (() -> Unit)? = null,
     fullWidthPx: Int? = null,
+    hold: Boolean = false,
 ) {
     val interactive = navBack != null
     Box(modifier.background(PersonaRed)) {
         BackgroundParticles(chatSession.backgroundParticle, Modifier.matchParentSize())
-        Transcript(entries, fullWidthPx = fullWidthPx, includeInsets = interactive, replyChoices = replyChoices, selectOption = selectOption)
+        Transcript(entries, fullWidthPx = fullWidthPx, includeInsets = interactive, replyChoices = chatSession.replyHighlights(replyChoices, hold), selectOption = selectOption)
         Row(if (interactive) Modifier.statusBarsPadding() else Modifier) {
             Image(
                 painter = rememberVectorPainter(MyResourcePack.Sns),

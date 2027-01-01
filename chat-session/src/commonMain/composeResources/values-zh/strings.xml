@@ -181,4 +181,8 @@
     <string name="wait_reply">改为预览时手选</string>
     <string name="from_here">从这里开始</string>
     <string name="until_here">到这里结束</string>
+    <string name="hold_reply">暂不回复并返回列表</string>
+    <string name="recording_progress">已录制 %1$d / %2$d 段</string>
+    <string name="capture_timeout">未能获取画面，请保持导出页面可见后重试。</string>
+    <string name="clear_sample_feed">清空示例列表</string>
 </resources>

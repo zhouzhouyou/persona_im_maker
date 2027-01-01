@@ -14,9 +14,11 @@ import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
 import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
+import com.yuri.persona_im_maker.chat.session.play.replyHighlights
 import com.yuri.persona_im_maker.chat.session.feed.*
 import com.yuri.persona_im_maker.chat.session.editor.VideoSize
 import com.yuri.persona_im_maker.chat.session.editor.MediaRequest
+import com.yuri.persona_im_maker.chat.session.editor.RecordingClock
 import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
 import com.yuri.persona_im_maker.chat.session.feed.duplicateAt
 import kotlin.test.*
@@ -174,6 +176,34 @@ class CreationToolsTest {
         for (bad in listOf("0", "6", "1-9", "open 1:3-2", "打开 2:1-4", "1 → 返回", "open 2, back, back")) {
             assertNotNull(feed.compileScript(bad).error, bad)
         }
+    }
+
+    @Test
+    fun suspendedBrowserFramesDoNotExtendTheMovie() {
+        val clock = RecordingClock()
+        assertEquals(0L, clock.tick(100))
+        assertEquals(67L, clock.tick(167))
+        assertEquals(117L, clock.tick(15_167))
+        assertEquals(184L, clock.tick(15_234))
+    }
+
+    @Test
+    fun holdingOnlySkipsTheLastPromptAndForcesReturn() {
+        val prompt = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("id", "", listOf(prompt, prompt), BackgroundParticle.NONE)
+        val feed = Feed("Test", listOf(FeedItem(chat, sender)))
+        val step = PlaybackStep("id", hold = true, back = false, replies = mapOf(0 to 1))
+        val visit = StepResolver(feed).visits(step).single()
+        assertTrue(visit.hold && visit.back)
+        assertEquals(mapOf(0 to 1, 1 to 0), chat.replyHighlights(visit.replies, visit.hold))
+        assertEquals(mapOf(0 to 1), chat.replyHighlights(visit.replies, false))
+        assertEquals(mapOf(0 to 1), listOf(visit).movieReplies())
+        assertNull(step.pendingReply(chat.messages))
+        val request = MediaRequest(chat, true, 1f, feed = feed, visits = listOf(visit))
+        assertFalse(request.hasAllReplies())
+        assertTrue(request.copy(replyChoices = visit.replies).hasAllReplies())
+        assertEquals(visit.replies, chat.localReplies(0, visit.replies, hold = true))
+        assertFalse(step.copy(hold = false).resolve(0, chat)!!.hold)
     }
 
     @Test

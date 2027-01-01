@@ -44,4 +44,5 @@ data class PlaybackStep(
     val replies: Map<Int, Int> = emptyMap(),
     val fromId: String? = null,
     val through: Boolean = true,
+    val hold: Boolean = false, // Leave the final reply prompt unanswered and return to the list.
 )

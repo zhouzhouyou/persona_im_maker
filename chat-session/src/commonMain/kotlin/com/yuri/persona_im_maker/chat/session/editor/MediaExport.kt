@@ -68,7 +68,10 @@ internal fun MediaExport(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinearProgressIndicator(progress = { count.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
-                Text("$count / $total")
+                if (request.video && request.feed != null) {
+                    Text(stringResource(ChatSessionRes.string.recording_progress, count, total))
+                    Text(stringResource(ChatSessionRes.string.video_hint))
+                } else Text("$count / $total")
                 // Keep the recording node inside the visible dialog even in a two-pane editor.
                 CompositionLocalProvider(LocalTextStyle provides playerTextStyle) {
                     MediaCapture(request, { count = it }, failed, videoSaved, imageReady)
@@ -143,6 +146,7 @@ private fun MediaCapture(
                         PlaybackScene(
                             chat?.session ?: session, entries, recorder,
                             replyChoices = chat?.choices ?: request.replyChoices,
+                            hold = chat?.hold == true,
                             fullWidthPx = if (request.video) null else WIDTH,
                         )
                     }
@@ -163,9 +167,20 @@ private fun MediaCapture(
                     return@LaunchedEffect
                 }
                 suspend fun capture(): ByteArray {
-                    val signal = CompletableDeferred<Unit>()
-                    pending = signal
-                    if (withTimeoutOrNull(10_000) { signal.await() } == null) error("Frame capture timed out")
+                    // Background tabs can stop drawing while browser timers keep running.
+                    // Wait for a real frame before retrying an invalidation that went unanswered.
+                    var retries = 0
+                    while (true) {
+                        val signal = CompletableDeferred<Unit>()
+                        pending = signal
+                        if (withTimeoutOrNull(2_000) { signal.await() } != null) break
+                        withFrameMillis { }
+                        if (signal.isCompleted) {
+                            signal.await()
+                            break
+                        }
+                        if (++retries >= 6) error(getString(ChatSessionRes.string.capture_timeout))
+                    }
                     val bitmap = layer.toImageBitmap()
                     return withContext(Dispatchers.Default) { bitmap.compressFrame(request.video) }
                 }
@@ -215,12 +230,30 @@ private data class RecordedChat(
     val session: ChatSession,
     val state: TranscriptState,
     val choices: Map<Int, Int>,
+    val hold: Boolean = false,
 )
 
-internal fun ChatSession.localReplies(offset: Int, choices: Map<Int, Int>): Map<Int, Int> = buildMap {
+internal fun ChatSession.localReplies(offset: Int, choices: Map<Int, Int>, hold: Boolean = false): Map<Int, Int> = buildMap {
     messages.forEachIndexed { position, message ->
-        if (message is ReplyOptions) put(position, choices.getValue(offset + position))
+        if (message is ReplyOptions && !(hold && position == messages.lastIndex)) put(position, choices.getValue(offset + position))
     }
+}
+
+/** Exclude long gaps in the browser frame clock from the encoded sample durations. */
+internal class RecordingClock {
+    private var previous: Long? = null
+    private var elapsed = 0L
+
+    fun tick(timestamp: Long): Long {
+        previous?.let {
+            val delta = (timestamp - it).coerceAtLeast(0L)
+            elapsed += if (delta > 1_000L) 50L else delta
+        }
+        previous = timestamp
+        return elapsed
+    }
+
+    suspend fun next() = withFrameMillis { tick(it) }
 }
 
 /** The settings dialog numbers prompts across the feed. Each player uses local message indices. */
@@ -233,12 +266,13 @@ private suspend fun recordFeed(
     display: suspend (RecordedChat?) -> Unit,
 ) = coroutineScope {
     suspend fun showList(millis: Int) {
-        val start = withFrameMillis { it }
+        val clock = RecordingClock()
+        val start = clock.next()
         var time = start
         do {
             val frame = capture()
-            var next = withFrameMillis { it }
-            while (next - time < 50) next = withFrameMillis { it }
+            var next = clock.next()
+            while (next - time < 50) next = clock.next()
             movie.add(frame, (next - time).toInt())
             time = next
         } while (time - start < millis)
@@ -249,9 +283,9 @@ private suspend fun recordFeed(
         val chat = visit?.chat
         if (chat == null) display(null)
         else {
-            val answers = chat.localReplies(offset, request.replyChoices)
+            val answers = chat.localReplies(offset, request.replyChoices, visit.hold)
             coroutineScope {
-                display(RecordedChat(chat, TranscriptState(chat, request.resolution.density, this), answers))
+                display(RecordedChat(chat, TranscriptState(chat, request.resolution.density, this), answers, visit.hold))
             }
             offset += chat.messages.size
         }
@@ -268,18 +302,20 @@ private suspend fun recordPlayback(
     prepareImageAt: suspend (Int) -> Unit,
 ) {
     val state = chat.state
+    val clock = RecordingClock()
     var lastTime = 0L
     var previous: ByteArray? = null
     var deadline = 0L
     var index = 0
     while (true) {
-        val now = withFrameMillis { it }
+        val now = clock.next()
         if (previous != null && now - lastTime < 50L) continue
         previous?.let { movie.add(it, (now - lastTime).toInt()) }
         lastTime = now
         val last = state.entries.lastOrNull()
         if (now >= deadline && (last == null || last.imageProgress.value >= 1f)) {
             if (last?.message is ReplyOptions) {
+                if (chat.hold && index == chat.session.messages.size) break
                 state.selectOption(chat.choices.getValue(state.entries.lastIndex))
             } else {
                 if (index == chat.session.messages.size) break

@@ -8,6 +8,28 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class DraftTest {
+    @Test
+    fun newYearListOnlyAppearsWithoutASavedDraft() = runBlocking {
+        var saved: ByteArray? = null
+        val store = object : DraftStore {
+            override suspend fun read(key: String) = saved
+            override suspend fun write(key: String, bytes: ByteArray) = error("unexpected write")
+        }
+        val initial = listDraft(store).apply { load() }
+        assertEquals(SaveStatus.EMPTY, initial.status)
+        val sample = initial.value
+        assertEquals(14, sample.items.size)
+        assertEquals(sample.items.map { it.session.sessionID }, sample.steps.map { it.sessionId })
+        assertTrue(sample.steps.all { it.open && it.hold && it.back && it.replies.isEmpty() })
+        assertEquals(sample, PimListFile.decode(PimListFile.encode(sample)))
+        for (feed in listOf(Feed("", emptyList()), Feed("Mine", sample.items.take(1)))) {
+            saved = PimListFile.encode(feed)
+            val draft = listDraft(store).apply { load() }
+            assertEquals(SaveStatus.SAVED, draft.status)
+            assertEquals(feed, draft.value)
+        }
+    }
+
     private val chat = ChatSession("id", "single", listOf(PlainText("hi")), BackgroundParticle.NONE)
 
     @Test

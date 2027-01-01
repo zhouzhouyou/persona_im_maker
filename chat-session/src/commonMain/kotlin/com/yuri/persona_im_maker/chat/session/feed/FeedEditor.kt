@@ -150,6 +150,11 @@ internal fun FeedEditor(
                     label = { Text(stringResource(ChatSessionRes.string.feed_name)) })
                 BackgroundParticleSelector(Modifier.weight(1f), feed.background) { update(feed.copy(background = it)) }
             }
+            if (project.status == SaveStatus.EMPTY && populated) {
+                TextButton(onClick = { update(Feed("", emptyList())) }, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(ChatSessionRes.string.clear_sample_feed))
+                }
+            }
             if (!populated) {
                 Text(stringResource(ChatSessionRes.string.feed_empty),
                     Modifier.align(Alignment.CenterHorizontally).padding(top = 32.dp),

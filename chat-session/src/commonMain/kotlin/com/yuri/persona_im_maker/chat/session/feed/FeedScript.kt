@@ -11,6 +11,7 @@ internal data class Visit(
     val start: Int = 0,
     val back: Boolean = false,
     val replies: Map<Int, Int> = emptyMap(),
+    val hold: Boolean = false,
 )
 
 internal data class FeedPlan(val visits: List<Visit> = emptyList(), val error: String? = null)
@@ -71,7 +72,7 @@ internal suspend fun FeedPlayback.runScript(
         }
         if (scroll) showList(200)
         if (visit.chat != null) {
-            statuses[visit.row] = FeedStatus.READ
+            statuses[visit.row] = if (visit.hold) FeedStatus.HOLD else FeedStatus.READ
             showChat(visit)
             if (visit.back || step < visits.lastIndex) {
                 showChat(null)
@@ -112,7 +113,8 @@ internal fun PlaybackStep.resolve(row: Int, session: ChatSession): Visit? {
             }
         }
     }
-    return Visit(row, session.copy(messages = messages), start, back, selected)
+    val pending = hold && messages.last() is ReplyOptions && messages.lastIndex !in selected
+    return Visit(row, session.copy(messages = messages), start, back || pending, selected, pending)
 }
 
 internal fun List<Visit>.movieReplies(): Map<Int, Int> = buildMap {

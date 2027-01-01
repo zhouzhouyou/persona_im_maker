@@ -26,9 +26,9 @@ Use the curved arrows to undo or redo message edits. Each drag or batch counts a
 
 ## Build a feed
 
-Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.
+Open **Chat list**. If there is no saved list, the app opens a New Year’s Eve sample with 14 chats. Choose **Clear sample list** to start fresh. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.
 
-Choose **Play → Playback order**. Use **Move cursor** to pick a start and destination, or **Play chat** to choose a conversation. Tap **Start here** and **End here** on the messages, then select replies directly under each question. Drag cards to reorder them. Preview waits for any unanswered question. Export requires all replies to be set.
+Choose **Play → Playback order**. Use **Move cursor** to pick a start and destination, or **Play chat** to choose a conversation. Tap **Start here** and **End here** on the messages, then select replies directly under each question. Drag cards to reorder them. Choose **Leave on hold and return to list** to show the reply cursor and return without sending a message. Preview waits for other unanswered questions. Choose those replies before exporting.
 
 ## Play and share
 

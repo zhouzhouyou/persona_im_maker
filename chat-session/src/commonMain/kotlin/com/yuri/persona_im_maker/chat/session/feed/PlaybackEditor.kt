@@ -50,7 +50,7 @@ internal fun PlaybackEditor(
             path.any { visit -> visit.chat?.messages?.any { it is ReplyOptions && it.options.none(String::isNotBlank) } == true }
         }
     }
-    val missing = if (blocked >= 0) blocked else paths.indexOfFirst { path -> path.any { it.chat?.hasAllReplies(it.replies) == false } }
+    val missing = if (blocked >= 0) blocked else paths.indexOfFirst { path -> path.any { it.chat?.hasAllReplies(it.replies, hold = it.hold) == false } }
     var editing by remember { mutableStateOf<Editing?>(null) }
     var firstSelection by remember { mutableStateOf<Int?>(null) }
     var preview by remember { mutableStateOf(false) }
@@ -138,7 +138,8 @@ internal fun PlaybackEditor(
                                     else if (chat != null) {
                                         Text(stringResource(ChatSessionRes.string.message_span, visit.start + 1, visit.start + chat.messages.size),
                                             style = MaterialTheme.typography.bodySmall)
-                                        if (questions > 0 && answered < questions) {
+                                        if (visit.hold) Text(stringResource(ChatSessionRes.string.hold_reply))
+                                        if (answered + (if (visit.hold) 1 else 0) < questions) {
                                             Text(stringResource(ChatSessionRes.string.reply_count, answered, questions),
                                                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                         }
