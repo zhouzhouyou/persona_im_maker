@@ -19,9 +19,9 @@ import com.yuri.persona_im_maker.chat.session.feed.*
 import com.yuri.persona_im_maker.chat.session.play.SpeedSlider
 import org.jetbrains.compose.resources.stringResource
 
-internal fun ChatSession.hasAllReplies(choices: Map<Int, Int>, offset: Int = 0): Boolean =
+internal fun ChatSession.hasAllReplies(choices: Map<Int, Int>, offset: Int = 0, hold: Boolean = false): Boolean =
     messages.withIndex().all { (index, message) ->
-        message !is ReplyOptions || message.options.getOrNull(choices[offset + index] ?: -1)?.isNotBlank() == true
+        message !is ReplyOptions || (hold && index == messages.lastIndex) || message.options.getOrNull(choices[offset + index] ?: -1)?.isNotBlank() == true
     }
 
 internal fun MediaRequest.hasAllReplies(): Boolean {
@@ -29,7 +29,7 @@ internal fun MediaRequest.hasAllReplies(): Boolean {
     var offset = 0
     return visits.isNotEmpty() && visits.all { visit ->
         val chat = visit.chat ?: return@all true
-        chat.hasAllReplies(replyChoices, offset).also { offset += chat.messages.size }
+        chat.hasAllReplies(replyChoices, offset, visit.hold).also { offset += chat.messages.size }
     }
 }
 

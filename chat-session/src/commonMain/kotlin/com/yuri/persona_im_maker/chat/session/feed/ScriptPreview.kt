@@ -33,8 +33,8 @@ internal fun ScriptPreview(feed: Feed, visits: List<Visit>, speed: Float, close:
             else {
                 val preset = chat.second.entries.lastIndex in chat.first.replies
                 PlaybackScene(checkNotNull(chat.first.chat), chat.second.entries, Modifier.fillMaxSize(),
-                    replyChoices = chat.first.replies,
-                    selectOption = if (preset) null else chat.second::selectOption, navBack = close)
+                    replyChoices = chat.first.replies, hold = chat.first.hold,
+                    selectOption = if (preset || (chat.first.hold && chat.second.entries.lastIndex == chat.first.chat?.messages?.lastIndex)) null else chat.second::selectOption, navBack = close)
             }
             Surface(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
                 color = Color.Black, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
@@ -50,7 +50,7 @@ internal fun ScriptPreview(feed: Feed, visits: List<Visit>, speed: Float, close:
                     active = visit to state
                     for ((index, message) in session.messages.withIndex()) {
                         state.advance()
-                        if (message is ReplyOptions) {
+                        if (message is ReplyOptions && !(visit.hold && index == session.messages.lastIndex)) {
                             val answer = visit.replies[index]
                             if (answer == null) snapshotFlow { state.entries.last().message }.first { it !is ReplyOptions }
                             else {

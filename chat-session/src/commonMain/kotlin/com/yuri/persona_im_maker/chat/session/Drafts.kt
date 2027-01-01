@@ -100,9 +100,13 @@ internal class LinkedReplies(
     }
 }
 
+internal fun listDraft(store: DraftStore) = Draft(
+    "feed.piml", newYearFeed(), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode,
+)
+
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
-    val list = Draft("feed.piml", Feed("", emptyList()), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode)
+    val list = listDraft(store)
     var preview by mutableStateOf<FeedPlayback?>(null)
     var linked: LinkedReplies? = null
 

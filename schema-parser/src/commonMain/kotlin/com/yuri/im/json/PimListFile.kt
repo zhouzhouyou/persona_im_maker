@@ -27,12 +27,13 @@ object PimListFile {
         val replies: Map<Int, Int>,
         val fromId: String? = null,
         val through: Boolean = true,
+        val hold: Boolean = false,
         val replyText: Map<Int, String> = emptyMap(),
     ) {
-        fun model() = PlaybackStep(sessionId, open, start, end, back, replies, fromId, through)
+        fun model() = PlaybackStep(sessionId, open, start, end, back, replies, fromId, through, hold)
     }
 
-    private fun PlaybackStep.dto() = Step(sessionId, open, start, end, back, replies, fromId, through)
+    private fun PlaybackStep.dto() = Step(sessionId, open, start, end, back, replies, fromId, through, hold)
 
     @Serializable
     private data class SequenceFile(val version: Int, val steps: List<Step>)

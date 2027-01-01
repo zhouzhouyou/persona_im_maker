@@ -182,4 +182,8 @@
     <string name="wait_reply">Choose during preview</string>
     <string name="from_here">Start here</string>
     <string name="until_here">End here</string>
+    <string name="hold_reply">Leave on hold and return to list</string>
+    <string name="recording_progress">Recorded %1$d / %2$d segments</string>
+    <string name="capture_timeout">Could not capture a frame. Keep the page visible and try again.</string>
+    <string name="clear_sample_feed">Clear sample list</string>
 </resources>

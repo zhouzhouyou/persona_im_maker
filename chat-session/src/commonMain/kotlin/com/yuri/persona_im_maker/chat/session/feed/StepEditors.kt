@@ -127,6 +127,7 @@ internal fun PlaybackStep.pendingReply(messages: List<ChatMessage>): Int? {
     for (index in start..(end ?: messages.lastIndex)) {
         val prompt = messages.getOrNull(index) as? ReplyOptions ?: continue
         if (prompt.options.none(String::isNotBlank)) return index
+        if (hold && index == (end ?: messages.lastIndex)) continue
         if (first == null && prompt.options.getOrNull(replies[index] ?: -1).isNullOrBlank()) first = index
     }
     return first
@@ -156,7 +157,7 @@ internal fun ChatStepEditor(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(ChatSessionRes.string.message_span, step.start + 1, end + 1), Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                TextButton(onClick = { step = step.copy(start = 0, end = null) }) { Text(stringResource(ChatSessionRes.string.whole_chat)) }
+                TextButton(onClick = { step = step.copy(start = 0, end = null, hold = false) }) { Text(stringResource(ChatSessionRes.string.whole_chat)) }
                 TextButton(onClick = { row = null }) { Text(stringResource(ChatSessionRes.string.switch_chat)) }
             }
             val initial = remember(session.sessionID) {
@@ -181,8 +182,12 @@ internal fun ChatStepEditor(
                                     val choice = step.replies[index]
                                     Text(stringResource(ChatSessionRes.string.pick_reply), fontWeight = FontWeight.Bold)
                                     ReplyPicker(message, choice) { option ->
-                                        step = step.copy(replies = step.replies + (index to option))
+                                        step = step.copy(replies = step.replies + (index to option), hold = step.hold && index != end)
                                     }
+                                    FilterChip(step.hold && index == end, {
+                                        step = step.copy(hold = !(step.hold && index == end), end = index,
+                                            back = true, replies = step.replies - index)
+                                    }, { Text(stringResource(ChatSessionRes.string.hold_reply)) })
                                     if (choice != null) TextButton(onClick = { step = step.copy(replies = step.replies - index) }) {
                                         Text(stringResource(ChatSessionRes.string.wait_reply))
                                     }
@@ -197,14 +202,14 @@ internal fun ChatStepEditor(
                                     step = step.copy(start = index, end = step.end?.takeIf { it >= index })
                                 }, { Text(stringResource(ChatSessionRes.string.from_here)) })
                                 FilterChip(end == index, {
-                                    step = step.copy(start = minOf(index, step.start), end = index)
+                                    step = step.copy(start = minOf(index, step.start), end = index, hold = step.hold && index == end)
                                 }, { Text(stringResource(ChatSessionRes.string.until_here)) })
                             }
                         }
                     }
                 }
             }
-            if (last) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (last && !step.hold) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(step.back, { step = step.copy(back = it) })
                 Text(stringResource(ChatSessionRes.string.after_chat))
             }
