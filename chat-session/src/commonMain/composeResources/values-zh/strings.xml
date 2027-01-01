@@ -83,6 +83,7 @@
     <string name="media_title">保存文件</string>
     <string name="video_choices">请为每组选项指定视频中的回复（%1$d / %2$d）</string>
     <string name="video_reply">第 %1$d 条消息</string>
+    <string name="blocked_step">第 %1$d 步没有可用回复，请先修改原消息</string>
     <string name="video_empty_reply">没有可用的回复，请先编辑这条消息。</string>
     <string name="video_missing_reply">请先为每组选项选择回复。</string>
     <string name="video_download_notice">浏览器将把视频逐帧写入临时存储，完成后下载。请预留足够的本地空间，并保持页面打开。</string>

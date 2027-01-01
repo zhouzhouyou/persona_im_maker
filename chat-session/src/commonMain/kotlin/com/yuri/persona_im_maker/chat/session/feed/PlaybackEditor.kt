@@ -45,7 +45,12 @@ internal fun PlaybackEditor(
     val paths = remember(rows) { rows.map { resolver.visits(it.step) } }
     val visits = remember(paths) { paths.flatten() }
     val valid = cards.isNotEmpty() && paths.none { it.isEmpty() }
-    val missing = paths.indexOfFirst { path -> path.any { it.chat?.hasAllReplies(it.replies) == false } }
+    val blocked = remember(paths) {
+        paths.indexOfFirst { path ->
+            path.any { visit -> visit.chat?.messages?.any { it is ReplyOptions && it.options.none(String::isNotBlank) } == true }
+        }
+    }
+    val missing = if (blocked >= 0) blocked else paths.indexOfFirst { path -> path.any { it.chat?.hasAllReplies(it.replies) == false } }
     var editing by remember { mutableStateOf<Editing?>(null) }
     var firstSelection by remember { mutableStateOf<Int?>(null) }
     var preview by remember { mutableStateOf(false) }
@@ -170,10 +175,11 @@ internal fun PlaybackEditor(
             SpeedSlider(speed, onSpeed, Modifier.weight(1f).padding(start = 12.dp))
         }
         if (missing >= 0) TextButton(onClick = { editing = Editing(missing, true) }) {
-            Text(stringResource(ChatSessionRes.string.pending_step, missing + 1))
+            Text(if (blocked >= 0) stringResource(ChatSessionRes.string.blocked_step, blocked + 1)
+                else stringResource(ChatSessionRes.string.pending_step, missing + 1))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { preview = true }, enabled = valid, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { preview = true }, enabled = valid && blocked < 0, modifier = Modifier.weight(1f)) {
                 Text(stringResource(ChatSessionRes.string.script_preview))
             }
             Button(onClick = { exporting = true }, enabled = valid && missing < 0, modifier = Modifier.weight(1f),
@@ -234,14 +240,14 @@ private fun StepFiles(feed: Feed, steps: List<PlaybackStep>, resolver: StepResol
     val picker = rememberFilePickerLauncher(type = FileKitType.File(listOf("json"))) { file ->
         if (file != null) process {
             require(file.size() <= 1024 * 1024)
-            val next = PimListFile.decodeSteps(file.readBytes())
+            val next = PimListFile.decodeSteps(feed, file.readBytes())
             require(next.isNotEmpty() && next.all { resolver.visits(it).isNotEmpty() })
             imported = next
         }
     }
     EditorAction(MyIconPack.Import, stringResource(ChatSessionRes.string.steps_import)) { picker.launch() }
     EditorAction(MyIconPack.Export, stringResource(ChatSessionRes.string.steps_export), enabled = steps.isNotEmpty()) {
-        process { saveSessionFile(PimListFile.encodeSteps(steps), safeName(feed.name) + "-steps", "json") }
+        process { saveSessionFile(PimListFile.encodeSteps(feed, steps), safeName(feed.name) + "-steps", "json") }
     }
     if (failed) AlertDialog(onDismissRequest = { failed = false },
         text = { Text(stringResource(ChatSessionRes.string.steps_file_error)) },

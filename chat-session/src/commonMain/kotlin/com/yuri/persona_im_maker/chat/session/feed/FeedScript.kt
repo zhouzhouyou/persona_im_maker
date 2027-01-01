@@ -82,6 +82,13 @@ internal suspend fun FeedPlayback.runScript(
     }
 }
 
+// Bind legacy row numbers before the user can move, duplicate or delete rows.
+internal fun Feed.bindLegacySteps(): Feed {
+    if (script.isBlank()) return this
+    val bound = playbackSteps()
+    return if (bound.isEmpty()) this else copy(script = "", steps = bound)
+}
+
 internal fun Feed.playbackSteps(): List<PlaybackStep> {
     if (steps.isNotEmpty() || script.isBlank()) return steps
     return compileScript(script).visits.map { visit ->

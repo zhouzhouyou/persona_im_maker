@@ -7,6 +7,7 @@ import com.yuri.im.json.PimListFile
 import com.yuri.im.json.PimSessionFile
 import com.yuri.im.schema.*
 import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
+import com.yuri.persona_im_maker.chat.session.feed.bindLegacySteps
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 
@@ -71,7 +72,7 @@ internal class Draft<T : Any>(
 
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
-    val list = Draft("feed.piml", Feed("", emptyList()), store, PimListFile::decode, PimListFile::encode)
+    val list = Draft("feed.piml", Feed("", emptyList()), store, { PimListFile.decode(it).bindLegacySteps() }, PimListFile::encode)
     var ready by mutableStateOf(false)
         private set
     var preview by mutableStateOf<FeedPlayback?>(null)

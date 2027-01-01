@@ -189,6 +189,15 @@ class CreationToolsTest {
     }
 
     @Test
+    fun legacyPlansBindBeforeReordering() {
+        val chat = ChatSession("a", "", listOf(PlainText("Q")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf("a", "b").map { FeedItem(chat.copy(sessionID = it), sender) }, script = "打开 1")
+        val moved = feed.bindLegacySteps().copy(items = feed.items.reversed())
+        assertEquals("", moved.script)
+        assertEquals(1, StepResolver(moved).visits(moved.steps.single()).single().row)
+    }
+
+    @Test
     fun visualStepsFollowChatsAndKeepAnswersAttachedAfterReordering() {
         val question = ReplyOptions(listOf("A", "B"))
         val chat = ChatSession("a", "", listOf(PlainText("Q"), question, PlainText("end")), BackgroundParticle.NONE)

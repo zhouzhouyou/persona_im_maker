@@ -140,7 +140,8 @@ A missing end follows the last message. Old text scripts are read as steps.
 
 Use the import and export icons in **Playback order** to transfer a JSON
 sequence separately. The file contains settings and references to the original
-chat IDs. Open the matching list first. Share the PIML file to include the
+chat IDs, plus the selected reply text. Open the matching list first. If a
+reply has changed or a legacy JSON file lacks its text, choose it again. Share the PIML file to include the
 conversations and images. Importing a sequence asks before replacing the order.
 
 In preview, a preset reply is sent automatically. An unanswered question waits

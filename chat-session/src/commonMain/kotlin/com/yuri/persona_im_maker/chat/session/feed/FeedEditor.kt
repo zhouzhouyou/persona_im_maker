@@ -103,7 +103,7 @@ internal fun FeedEditor(
                     val chat = item.session.prepareImportedImages()
                     val unique = if (ids.add(chat.sessionID)) chat else chat.copy(sessionID = Uuid.random().toHexString())
                     item.copy(session = unique)
-                })
+                }).bindLegacySteps()
             }
             update(imported)
             list.scrollToItem(0)

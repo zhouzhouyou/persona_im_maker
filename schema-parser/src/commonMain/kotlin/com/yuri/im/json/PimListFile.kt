@@ -27,6 +27,7 @@ object PimListFile {
         val replies: Map<Int, Int>,
         val fromId: String? = null,
         val through: Boolean = true,
+        val replyText: Map<Int, String> = emptyMap(),
     ) {
         fun model() = PlaybackStep(sessionId, open, start, end, back, replies, fromId, through)
     }
@@ -36,13 +37,32 @@ object PimListFile {
     @Serializable
     private data class SequenceFile(val version: Int, val steps: List<Step>)
 
-    fun encodeSteps(steps: List<PlaybackStep>): ByteArray =
-        Json.encodeToString(SequenceFile(1, steps.map { it.dto() })).encodeToByteArray()
+    private fun Feed.sessionsById() = items.associate { it.session.sessionID to it.session }
 
-    fun decodeSteps(bytes: ByteArray): List<PlaybackStep> {
+    private fun ChatSession.replyAt(index: Int, option: Int): String? =
+        (messages.getOrNull(index) as? ReplyOptions)?.options?.getOrNull(option)?.takeIf { it.isNotBlank() }
+
+    fun encodeSteps(feed: Feed, steps: List<PlaybackStep>): ByteArray {
+        val sessions = feed.sessionsById()
+        val rows = steps.map { step ->
+            val chat = sessions.getValue(step.sessionId)
+            val text = step.replies.mapValues { (index, option) -> requireNotNull(chat.replyAt(index, option)) }
+            step.dto().copy(replyText = text)
+        }
+        return Json.encodeToString(SequenceFile(2, rows)).encodeToByteArray()
+    }
+
+    fun decodeSteps(feed: Feed, bytes: ByteArray): List<PlaybackStep> {
         val file = Json.decodeFromString<SequenceFile>(bytes.decodeToString(throwOnInvalidSequence = true))
-        require(file.version == 1)
-        return file.steps.map { it.model() }
+        require(file.version in 1..2)
+        val sessions = feed.sessionsById()
+        return file.steps.map { step ->
+            val chat = sessions.getValue(step.sessionId)
+            // Older standalone files carry only indices. Ask again instead of guessing.
+            step.model().copy(replies = step.replies.filter { (index, option) ->
+                file.version == 2 && step.replyText[index]?.let { it == chat.replyAt(index, option) } == true
+            })
+        }
     }
 
     @Serializable

@@ -84,6 +84,7 @@
     <string name="media_title">Save file</string>
     <string name="video_choices">Choose each reply for this video (%1$d / %2$d)</string>
     <string name="video_reply">Message %1$d</string>
+    <string name="blocked_step">Step %1$d has no valid reply. Edit the source message.</string>
     <string name="video_empty_reply">Edit this message to add a valid reply.</string>
     <string name="video_missing_reply">Choose a reply for each prompt first.</string>
     <string name="video_download_notice">The browser will stream the video to temporary storage and download it when complete. Allow enough free space and keep this page open.</string>
