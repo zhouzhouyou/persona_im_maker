@@ -37,6 +37,3 @@ internal fun desktopMovieDestination(file: File) = MovieDestination { record ->
         withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(temp) }
     }
 }
-
-internal actual fun needsMovieDownload() = false
-internal actual suspend fun loadMovieSupport() = Unit

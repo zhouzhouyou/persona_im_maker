@@ -1,0 +1,53 @@
+package com.yuri.persona_im_maker.chat.session
+
+import com.yuri.im.json.PimListFile
+import com.yuri.im.json.PimSessionFile
+import com.yuri.im.schema.*
+import kotlinx.coroutines.*
+import java.nio.file.Files
+import kotlin.test.*
+
+class DraftTest {
+    private val chat = ChatSession("id", "single", listOf(PlainText("hi")), BackgroundParticle.NONE)
+
+    @Test
+    fun separateProjectsPersistOnlyTheirLatestEdits() = runBlocking {
+        val folder = Files.createTempDirectory("persona-drafts")
+        try {
+            val store = DesktopDraftStore(folder)
+            val single = Draft("chat.pim", chat, store, PimSessionFile::decode, PimSessionFile::encode)
+            val list = Draft("feed.piml", Feed("", emptyList()), store, PimListFile::decode, PimListFile::encode)
+            val writers = listOf(launch { single.writeChanges() }, launch { list.writeChanges() })
+            single.update(chat.copy(alias = "edited"))
+            list.update(Feed("list", listOf(FeedItem(chat, StandardMessageSender.SENDER_ANN))))
+            single.update(chat.copy(alias = "final"))
+            withTimeout(5000) {
+                while (single.status != SaveStatus.SAVED || list.status != SaveStatus.SAVED) delay(20)
+            }
+            writers.forEach { it.cancelAndJoin() }
+            val reopened = DesktopDraftStore(folder)
+            assertEquals("final", PimSessionFile.decode(reopened.read("chat.pim")!!).alias)
+            assertEquals(chat, PimListFile.decode(reopened.read("feed.piml")!!).items.single().session)
+            assertNull(reopened.read("missing"))
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptDraftIsNotOverwrittenByEdits() = runBlocking {
+        val store = object : DraftStore {
+            override suspend fun read(key: String) = byteArrayOf(1, 2)
+            override suspend fun write(key: String, bytes: ByteArray) = error("unavailable")
+        }
+        val draft = Draft("chat.pim", chat, store, PimSessionFile::decode, PimSessionFile::encode)
+        draft.load()
+        draft.update(chat.copy(alias = "edit"))
+        assertEquals(SaveStatus.UNREADABLE, draft.status)
+        val writer = launch { draft.writeChanges() }
+        draft.save()
+        withTimeout(5000) { while (draft.status == SaveStatus.SAVING) delay(20) }
+        assertEquals(SaveStatus.FAILED, draft.status)
+        writer.cancelAndJoin()
+    }
+}

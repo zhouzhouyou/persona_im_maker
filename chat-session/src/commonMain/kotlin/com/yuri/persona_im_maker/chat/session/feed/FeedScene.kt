@@ -35,10 +35,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-internal class FeedPlayback(val feed: Feed) {
-    var selected by mutableIntStateOf(0)
+internal class FeedPlayback(val feed: Feed, initial: Int = 0) {
+    var selected by mutableIntStateOf(initial)
     val statuses = feed.items.map { it.status }.toMutableStateList()
-    val list = LazyListState()
+    val list = LazyListState(initial)
     val transcripts = mutableMapOf<Int, TranscriptState>()
 
     fun open(index: Int, density: Density, scope: CoroutineScope) {

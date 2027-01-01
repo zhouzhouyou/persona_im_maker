@@ -1,143 +1,148 @@
 package com.yuri.persona_im_maker.chat.session.editor
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.yuri.im.schema.ChatSession
-import com.yuri.im.schema.Feed
-import com.yuri.persona_im_maker.chat.session.feed.previewText
-import com.yuri.im.schema.ReplyOptions
+import com.yuri.im.schema.*
 import com.yuri.persona_im_maker.chat.session.*
-import com.yuri.persona_im_maker.chat.session.play.nextSpeed
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import com.yuri.persona_im_maker.chat.session.feed.*
+import com.yuri.persona_im_maker.chat.session.play.SpeedSlider
 import org.jetbrains.compose.resources.stringResource
 
-/** Keys are message positions in the immutable export snapshot, including repeated identical prompts. */
-internal fun ChatSession.hasAllReplies(choices: Map<Int, Int>): Boolean =
+internal fun ChatSession.hasAllReplies(choices: Map<Int, Int>, offset: Int = 0): Boolean =
     messages.withIndex().all { (index, message) ->
-        message !is ReplyOptions || message.options.getOrNull(choices[index] ?: -1)?.isNotBlank() == true
+        message !is ReplyOptions || message.options.getOrNull(choices[offset + index] ?: -1)?.isNotBlank() == true
     }
+
+internal fun MediaRequest.hasAllReplies(): Boolean {
+    if (feed == null) return session.hasAllReplies(replyChoices)
+    var offset = 0
+    return visits.isNotEmpty() && visits.all { visit ->
+        val chat = visit.chat ?: return@all true
+        chat.hasAllReplies(replyChoices, offset).also { offset += chat.messages.size }
+    }
+}
 
 @Composable
 internal fun VideoSettings(
     session: ChatSession,
     speed: Float,
-    choices: Map<Int, Int>,
     onSpeed: (Float) -> Unit,
-    onChoice: (Int, Int) -> Unit,
     dismiss: () -> Unit,
     render: (MediaRequest) -> Unit,
     feed: Feed? = null,
-    includeChats: Boolean = false,
+    updateSteps: (List<PlaybackStep>) -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(false) }
-    var loadFailed by remember { mutableStateOf(false) }
-    val download = remember { needsMovieDownload() }
-    val prompts = remember(session) { session.messages.indices.filter { session.messages[it] is ReplyOptions } }
-    val chatStarts = remember(feed) {
-        feed?.items?.runningFold(0) { start, item -> start + item.session.messages.size }.orEmpty()
+    if (feed != null) {
+        PlaybackEditor(feed, session, speed, onSpeed, dismiss, render, updateSteps)
+        return
     }
+    var choices by remember { mutableStateOf(emptyMap<Int, Int>()) }
+    val prompts = remember(session) { session.messages.indices.filter { session.messages[it] is ReplyOptions } }
+    var size by remember { mutableStateOf(VideoSize.Default) }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(ChatSessionRes.string.export_mov)) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    if (download) {
-                        Text(stringResource(ChatSessionRes.string.movie_download_notice), color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    if (feed != null) Text(stringResource(
-                        if (includeChats) ChatSessionRes.string.feed_movie_hint else ChatSessionRes.string.feed_list_hint
-                    ))
-                    Text(stringResource(ChatSessionRes.string.video_hint))
-                    OutlinedButton(enabled = !loading, onClick = { onSpeed(nextSpeed(speed)) }) { Text("${speed}×") }
-                    if (prompts.isNotEmpty()) {
-                        Text(stringResource(ChatSessionRes.string.video_choices, choices.size, prompts.size))
-                    }
+                    SpeedSlider(speed, onSpeed, Modifier.fillMaxWidth())
+                    ResolutionPicker(size) { size = it }
+                    Text(stringResource(ChatSessionRes.string.video_hint), style = MaterialTheme.typography.bodySmall)
+                    if (prompts.isNotEmpty()) Text(stringResource(ChatSessionRes.string.video_choices, choices.size, prompts.size))
                 }
                 items(prompts) { index ->
-                    val options = (session.messages[index] as ReplyOptions).options
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    val row = chatStarts.indexOfLast { it <= index }
-                    val start = chatStarts.getOrNull(row) ?: 0
-                    if (feed != null && row >= 0) {
-                        Text(stringResource(ChatSessionRes.string.feed_prompt, row + 1, feed.items[row].previewText()),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(stringResource(ChatSessionRes.string.video_reply, index - start + 1), style = MaterialTheme.typography.labelLarge)
-                    if (index > start) session.messages[index - 1].text?.let {
+                    Text(stringResource(ChatSessionRes.string.video_reply, index + 1), style = MaterialTheme.typography.labelLarge)
+                    if (index > 0) session.messages[index - 1].text?.let {
                         Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Column(Modifier.selectableGroup()) {
-                        options.forEachIndexed { option, text ->
-                            val selected = choices[index] == option
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .selectable(selected, enabled = !loading && text.isNotBlank(), role = Role.RadioButton) {
-                                        onChoice(index, option)
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                RadioButton(selected, onClick = null, enabled = !loading && text.isNotBlank())
-                                Text(text)
-                            }
-                        }
-                    }
-                    if (options.none { it.isNotBlank() }) {
-                        Text(stringResource(ChatSessionRes.string.video_empty_reply), color = MaterialTheme.colorScheme.error)
+                    ReplyPicker(session.messages[index] as ReplyOptions, choices[index]) {
+                        choices = choices + (index to it)
                     }
                 }
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(ChatSessionRes.string.btn_cancel)) } },
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                if (loadFailed) Text(stringResource(ChatSessionRes.string.movie_download_failed), color = MaterialTheme.colorScheme.error)
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Button(
-                    enabled = !loading && session.hasAllReplies(choices),
-                    onClick = {
-                        val request = MediaRequest(session, true, speed, choices.toMap())
-                        if (!download) render(request)
-                        else {
-                            loading = true
-                            loadFailed = false
-                            scope.launch {
-                                try {
-                                    loadMovieSupport()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Throwable) {
-                                    loadFailed = true
-                                    return@launch
-                                } finally {
-                                    loading = false
-                                }
-                                render(request)
-                            }
-                        }
-                    },
-                ) {
-                    Text(stringResource(when {
-                        loading -> ChatSessionRes.string.movie_downloading
-                        download -> ChatSessionRes.string.movie_download_confirm
-                        else -> ChatSessionRes.string.render_video
-                    }))
-                }
-            }
+            Button(enabled = size.valid && session.hasAllReplies(choices), onClick = {
+                render(MediaRequest(session, true, speed, choices, resolution = size))
+            }) { Text(stringResource(ChatSessionRes.string.render_video)) }
         },
     )
+}
+
+@Composable
+internal fun ReplyPicker(message: ReplyOptions, choice: Int?, choose: (Int) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        message.options.forEachIndexed { option, text ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(choice == option, enabled = text.isNotBlank(), role = Role.RadioButton) { choose(option) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadioButton(choice == option, onClick = null, enabled = text.isNotBlank())
+                Text(text)
+            }
+        }
+    }
+    if (message.options.none { it.isNotBlank() }) {
+        Text(stringResource(ChatSessionRes.string.video_empty_reply), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun ResolutionPicker(size: VideoSize, change: (VideoSize) -> Unit) {
+    var custom by remember { mutableStateOf(size !in VideoSize.presets) }
+    var expanded by remember { mutableStateOf(false) }
+    var width by remember { mutableStateOf(size.width.toString()) }
+    var height by remember { mutableStateOf(size.height.toString()) }
+    val customLabel = stringResource(ChatSessionRes.string.size_custom)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(ChatSessionRes.string.video_size))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(if (custom) customLabel else size.toString())
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+            }
+            DropdownMenu(expanded, { expanded = false }) {
+                VideoSize.presets.forEach { preset ->
+                    DropdownMenuItem({ Text(preset.toString()) }, {
+                        expanded = false
+                        custom = false
+                        change(preset)
+                    })
+                }
+                DropdownMenuItem({ Text(customLabel) }, {
+                    width = size.width.toString()
+                    height = size.height.toString()
+                    custom = true
+                    expanded = false
+                })
+            }
+        }
+    }
+    if (custom) {
+        fun update() = change(VideoSize(width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+            OutlinedTextField(width, { width = it.filter(Char::isDigit); update() }, Modifier.weight(1f),
+                singleLine = true, keyboardOptions = keyboard, isError = !size.valid,
+                label = { Text(stringResource(ChatSessionRes.string.video_width)) })
+            OutlinedTextField(height, { height = it.filter(Char::isDigit); update() }, Modifier.weight(1f),
+                singleLine = true, keyboardOptions = keyboard, isError = !size.valid,
+                label = { Text(stringResource(ChatSessionRes.string.video_height)) })
+        }
+        if (!size.valid) Text(stringResource(ChatSessionRes.string.size_error), color = MaterialTheme.colorScheme.error)
+    }
 }

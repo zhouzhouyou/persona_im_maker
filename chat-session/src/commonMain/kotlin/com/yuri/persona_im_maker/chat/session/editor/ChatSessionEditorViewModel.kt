@@ -30,12 +30,21 @@ data class ChatSessionEditorViewState(
     val id: String,
     val name: String,
     val initializing: Boolean = false,
+    val linkedId: String? = null,
     val backgroundParticle: BackgroundParticle = BackgroundParticle.NONE,
     val entries: List<ChatSessionEntry> = emptyList(),
     val favoriteSenders: List<MessageSender> = emptyList(),
     val snackbarMessage: SnackbarMessage? = null,
     val images: Map<String, ImageAsset> = emptyMap(),
 ) : ViewState
+
+internal fun ChatSessionEditorViewState.toSession() =
+    ChatSession(id, name, entries.map { it.chatMessage }, backgroundParticle, images)
+
+internal fun ChatSession.editorState() = ChatSessionEditorViewState(
+    id = sessionID, name = alias, backgroundParticle = backgroundParticle, images = images,
+    entries = messages.mapIndexed { index, message -> ChatSessionEntry(index, message) },
+)
 
 sealed interface ChatSessionEditorViewEvent : ViewEvent {
     data class UpdateInitializing(
@@ -63,7 +72,7 @@ sealed interface ChatSessionEditorViewEvent : ViewEvent {
         val message: SnackbarMessage?
     ) : ChatSessionEditorViewEvent
 
-    data class ReplaceSession(val session: ChatSession, val entries: List<ChatSessionEntry>) : ChatSessionEditorViewEvent
+    data class ReplaceSession(val session: ChatSession, val entries: List<ChatSessionEntry>, val linking: Boolean) : ChatSessionEditorViewEvent
 
 }
 
@@ -129,6 +138,7 @@ private val myReducer = Reducer<ChatSessionEditorViewState, ChatSessionEditorVie
         }
 
         is ChatSessionEditorViewEvent.ReplaceSession -> previousState.copy(
+            linkedId = if (event.linking) event.session.sessionID else previousState.linkedId,
             name = event.session.alias,
             backgroundParticle = event.session.backgroundParticle,
             entries = event.entries,
@@ -207,7 +217,7 @@ class ChatSessionEditorViewModel(
         )
     }
 
-    private var entryID = 0
+    private var entryID = initialState.entries.size
 
     private fun updateEntries(entries: List<ChatSessionEntry>, image: ImageAsset? = null) {
         val resources = state.value.images.toMutableMap()
@@ -228,23 +238,13 @@ class ChatSessionEditorViewModel(
         sendEvent(ChatSessionEditorViewEvent.UpdateEntries(content, referenced))
     }
 
-    fun replaceSession(session: ChatSession) {
-        sendEvent(ChatSessionEditorViewEvent.ReplaceSession(session, session.mapToChatSessionEntryList()))
+    fun replaceSession(session: ChatSession, linking: Boolean = false) {
+        sendEvent(ChatSessionEditorViewEvent.ReplaceSession(session, session.mapToChatSessionEntryList(), linking))
     }
 
     fun showFileResult(message: String) = toast(message)
 
-    fun buildChatSession(): ChatSession {
-        val chatSession = ChatSession(
-            sessionID = state.value.id, // 暂时使用0，后续可以从持久化存储中获取
-            alias = state.value.name,
-            backgroundParticle = state.value.backgroundParticle,
-            messages = state.value.entries.map { it.chatMessage },
-            images = state.value.images,
-        )
-
-        return chatSession
-    }
+    fun buildChatSession(): ChatSession = state.value.toSession()
 
     suspend fun saveForPlayback() = chatSessionRepo.add(buildChatSession())
 

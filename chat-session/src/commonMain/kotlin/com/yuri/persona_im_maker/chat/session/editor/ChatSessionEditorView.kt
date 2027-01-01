@@ -2,8 +2,6 @@ package com.yuri.persona_im_maker.chat.session.editor
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +15,7 @@ import com.yuri.im.schema.BackgroundParticle
 import com.yuri.im.schema.ChatSession
 import com.yuri.im.schema.BuildInCustomMessageSender
 import com.yuri.im.schema.MessageSenderSelf
+import com.yuri.im.schema.MessageSender
 import com.yuri.im.schema.StandardMessageSender
 import com.yuri.im.ui.resource.icon.MyIconPack
 import com.yuri.im.ui.resource.icon.myiconpack.*
@@ -41,14 +40,21 @@ import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ChatSessionEditorView(
+internal fun ChatSessionEditorView(
     model: ChatSessionEditorViewModel,
+    draft: Draft<*>,
+    preferred: MessageSender? = null,
     navToPlay: (id: String, layout: PlaybackLayout, startIndex: Int) -> Unit,
     back: () -> Unit,
     openFeed: (() -> Unit)? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val state by model.state.collectAsStateWithLifecycle()
+    val speaker = defaultSpeaker(preferred)
+    val favorites = remember(speaker, state.favoriteSenders) {
+        if (speaker == MessageSenderSelf) state.favoriteSenders
+        else (listOf(speaker) + state.favoriteSenders).distinct()
+    }
     // The standalone and linked editors share favorites but have different view models.
     LaunchedEffect(model) { model.refreshFavoriteSenders() }
     var isManagementMode by remember {
@@ -128,19 +134,16 @@ fun ChatSessionEditorView(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = {
-                        if (openFeed == null) {
-                            TextButton(onClick = back) { Text(stringResource(ChatSessionRes.string.feed_done)) }
-                        } else {
-                            TextButton(onClick = openFeed, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Icon(MyIconPack.Menu, null, Modifier.size(18.dp))
-                                Text(stringResource(ChatSessionRes.string.feed_editor), maxLines = 1)
-                            }
-                        }
+                    title = {},
+                    navigationIcon = {
+                        if (openFeed == null) EditorAction(MyIconPack.Back, stringResource(ChatSessionRes.string.feed_done), onClick = back)
+                        else EditorAction(MyIconPack.Home, stringResource(ChatSessionRes.string.home_back), onClick = back)
                     },
                     actions = {
                         ChatSessionEditorMenuActions(
                             rowScope = this,
+                            speaker = speaker,
+                            openFeed = openFeed,
                             isManagementMode = isManagementMode,
                             updateManagementMode = { isManagementMode = it },
                             sendUIEvent = model::sendUIEvent,
@@ -160,7 +163,7 @@ fun ChatSessionEditorView(
             },
             floatingActionButton = {
                 FloatingActionButton(
-                    senders = state.favoriteSenders,
+                    senders = favorites,
                     fabVisible = fabVisible,
                     focusRequester = focusRequester,
                     onClickManage = {
@@ -174,6 +177,7 @@ fun ChatSessionEditorView(
         ) { paddingValues ->
             ChatSessionEditorContent(
                 paddingValues = paddingValues,
+                draft = draft,
                 quick = { quick = true },
                 playHere = { play(PlaybackLayout.AUTO, state.entries.indexOf(it)) },
                 name = state.name,
@@ -190,7 +194,7 @@ fun ChatSessionEditorView(
 
     ChatMessageEditScreenWrapper(
         dialogState = dialogState,
-        allSenders = allSenders,
+        allSenders = (listOf(speaker) + allSenders).distinct(),
         images = state.images,
         closeEntryDialog = { dialogState = ChatMessageEditScreenState.None },
         sendUIEvent = model::sendUIEvent
@@ -205,7 +209,7 @@ fun ChatSessionEditorView(
         }
     )
 
-    if (quick) QuickScript(listOf(MessageSenderSelf) + state.favoriteSenders + allSenders, { quick = false }) {
+    if (quick) QuickScript(speaker, listOf(speaker, MessageSenderSelf) + favorites + allSenders, { quick = false }) {
         val last = state.entries.lastIndex + it.size
         model.sendUIEvent(ChatSessionEditorUIEvent.Append(it))
         quick = false
@@ -223,6 +227,8 @@ fun ChatSessionEditorView(
 @Composable
 private fun ChatSessionEditorMenuActions(
     rowScope: RowScope,
+    speaker: MessageSender,
+    openFeed: (() -> Unit)?,
     isManagementMode: Boolean,
     updateManagementMode: (Boolean) -> Unit,
     sendUIEvent: (ChatSessionEditorUIEvent) -> Unit,
@@ -234,15 +240,26 @@ private fun ChatSessionEditorMenuActions(
     onPng: () -> Unit,
     onVideo: () -> Unit,
 ) {
+    var confirmation by remember { mutableStateOf<StringResource?>(null) }
+    confirmation?.let { prompt ->
+        val clear = prompt == ChatSessionRes.string.clear_confirm
+        AlertDialog(onDismissRequest = { confirmation = null },
+            text = { Text(stringResource(prompt)) },
+            dismissButton = { TextButton(onClick = { confirmation = null }) {
+                Text(stringResource(ChatSessionRes.string.btn_cancel))
+            } },
+            confirmButton = { TextButton(onClick = {
+                confirmation = null
+                if (clear) sendUIEvent(ChatSessionEditorUIEvent.DeleteAll) else importSessionFile()
+            }) { Text(stringResource(if (clear) ChatSessionRes.string.btn_delete_all else ChatSessionRes.string.btn_import)) } })
+    }
     with(rowScope) {
         PlaybackButton(
             enabled = saveEnabled,
             onPlay = onPlay,
         )
-        IconButton(onClick = {
-            updateChatMessageEditScreenState(ChatMessageEditScreenState.New(MessageSenderSelf))
-        }) {
-            Icon(MyIconPack.Add, contentDescription = stringResource(ChatSessionRes.string.btn_new))
+        EditorAction(MyIconPack.Add, stringResource(ChatSessionRes.string.btn_new)) {
+            updateChatMessageEditScreenState(ChatMessageEditScreenState.New(speaker))
         }
         IconButton(onClick = { updateManagementMode(!isManagementMode) }) {
             Icon(
@@ -255,6 +272,7 @@ private fun ChatSessionEditorMenuActions(
 
         MoreMenuActions(
             buildList {
+                if (openFeed != null) add(MoreMenuAction.Action(ChatSessionRes.string.feed_editor, onClick = openFeed))
                 if (saveEnabled) {
                     add(MoreMenuAction.Action(ChatSessionRes.string.export_png, onClick = onPng))
                     add(MoreMenuAction.Action(ChatSessionRes.string.export_mov, onClick = onVideo))
@@ -271,7 +289,7 @@ private fun ChatSessionEditorMenuActions(
                     text = ChatSessionRes.string.btn_import,
                     leadingIcon = MyIconPack.Import,
                     onClick = {
-                        importSessionFile()
+                        if (saveEnabled) confirmation = ChatSessionRes.string.import_confirm else importSessionFile()
                     }
                 ),
                 MoreMenuAction.HorizontalDivider,
@@ -279,7 +297,7 @@ private fun ChatSessionEditorMenuActions(
                     text = ChatSessionRes.string.btn_delete_all,
                     leadingIcon = MyIconPack.Delete,
                     onClick = {
-                        sendUIEvent(ChatSessionEditorUIEvent.DeleteAll)
+                        if (saveEnabled) confirmation = ChatSessionRes.string.clear_confirm
                     }
                 )
             )
@@ -290,6 +308,7 @@ private fun ChatSessionEditorMenuActions(
 @Composable
 private fun ChatSessionEditorContent(
     paddingValues: PaddingValues,
+    draft: Draft<*>,
     quick: () -> Unit,
     playHere: (ChatSessionEntry) -> Unit,
     name: String,
@@ -306,34 +325,23 @@ private fun ChatSessionEditorContent(
             .fillMaxSize()
             .padding(paddingValues)
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 200.dp),
-            contentPadding = PaddingValues(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                TextField(
-                    value = name,
-                    onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
-                    label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
-                    modifier = Modifier,
-                    singleLine = true
-                )
-            }
-
-            item {
-                BackgroundParticleSelector(
-                    current = backgroundParticle,
-                    select = {
-                        sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
-                    }
-                )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = name,
+                onValueChange = { sendUIEvent(ChatSessionEditorUIEvent.UpdateName(it)) },
+                label = { Text(stringResource(ChatSessionRes.string.chat_session_name)) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            BackgroundParticleSelector(Modifier.weight(1f), backgroundParticle) {
+                sendUIEvent(ChatSessionEditorUIEvent.UpdateBackgroundParticle(it))
             }
         }
-
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(ChatSessionRes.string.list_title_conversations), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            FilledTonalButton(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
+            DraftButton(draft)
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = quick) { Text(stringResource(ChatSessionRes.string.script_title)) }
         }
         ChatMessageList(
             onPlay = playHere,
@@ -370,9 +378,7 @@ internal fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-        IconButton(onClick = { expanded = true }) {
-            Icon(MyIconPack.MoreVert, contentDescription = null)
-        }
+        EditorAction(MyIconPack.MoreVert, stringResource(ChatSessionRes.string.more_actions)) { expanded = true }
 
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             menuActionList.forEach {
@@ -400,6 +406,9 @@ internal fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
         }
     }
 }
+
+internal fun defaultSpeaker(preferred: MessageSender?): MessageSender =
+    preferred?.takeUnless { it == StandardMessageSender.SENDER_PHANTOM_THIEVES } ?: MessageSenderSelf
 
 internal val allSenders = buildList {
     add(MessageSenderSelf)

@@ -18,6 +18,7 @@ import com.yuri.im.schema.*
 import com.yuri.im.ui.resource.utils.ResourceUtil
 import com.yuri.persona_im_maker.chat.session.editor.*
 import com.yuri.persona_im_maker.chat.session.feed.exportSession
+import com.yuri.persona_im_maker.chat.session.feed.compileScript
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.*
@@ -54,7 +55,7 @@ class MediaExportTest {
             }
             assertNull(error)
         }
-        render(MediaRequest(feed.exportSession(false), false, 1f, feed = feed))
+        render(MediaRequest(feed.exportSession(), false, 1f, feed = feed))
         val image = ImageIO.read(png)
         assertEquals(720, image.width)
         assertEquals(1280, image.height)
@@ -73,11 +74,17 @@ class MediaExportTest {
             assertTrue(kotlin.math.abs(upper + lower - 2 * middle) <= 2)
         }
         for (full in listOf(false, true)) {
-            val rows = if (full) feed.copy(items = feed.items.take(2)) else feed
             val movie = File("build/feed-$full.mov")
-            render(MediaRequest(rows.exportSession(full), true, 2f, if (full) mapOf(1 to 1, 3 to 0) else emptyMap(),
-                desktopMovieDestination(movie), rows, full))
-            assertEquals("ftyp", movie.inputStream().use { it.readNBytes(8) }.decodeToString(4, 8))
+            val visits = feed.compileScript(if (full) "9 → 1 → 打开 2 → 返回 → 打开 2:2" else "1-9").visits
+            val size = if (full) VideoSize(640, 360) else VideoSize.Default
+            render(MediaRequest(feed.exportSession(), true, 2f, if (full) mapOf(1 to 1, 2 to 0) else emptyMap(),
+                desktopMovieDestination(movie), feed, visits, size))
+            movie.inputStream().use {
+                assertEquals("ftyp", it.readNBytes(28).decodeToString(4, 8))
+                val frame = ImageIO.read(it)
+                assertEquals(size.width, frame.width)
+                assertEquals(size.height, frame.height)
+            }
         }
     }
 

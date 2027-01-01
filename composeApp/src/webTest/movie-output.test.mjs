@@ -5,27 +5,10 @@ import {test} from "node:test";
 
 const index = new URL("../webMain/resources/index.html", import.meta.url);
 const page = await readFile(index, "utf8");
-const loader = page.match(/<script>([^]*?loadPersonaMovie[^]*?)<\/script>/)[1];
-
-test("writer loads only on confirmation, retries after failure and shares the loaded module", async () => {
-    assert.doesNotMatch(page, /(?:src|href)=["'][^"']*(?:movie-output|movie-writer|ffmpeg)/i);
-    const browser = {};
-    let requests = 0;
-    const document = {get baseURI() {
-        requests++;
-        return requests === 1 ? new URL("offline/", index).href : index.href;
-    }};
-    new Function("window", "document", loader)(browser, document);
-    assert.equal(requests, 0);
-    assert.equal(browser.personaMovieReady(), false);
-    await assert.rejects(browser.loadPersonaMovie());
-    assert.equal(browser.personaMovieReady(), false);
-    const retry = browser.loadPersonaMovie();
-    assert.equal(retry, browser.loadPersonaMovie());
-    await retry;
-    assert.equal(browser.personaMovieReady(), true);
-    await browser.loadPersonaMovie();
-    assert.equal(requests, 2);
+test("the page imports the writer at startup and only opens files on request", async () => {
+    assert.match(page, /import \{ pickPersonaMovie \} from "\.\/movie-output\.js"/);
+    assert.doesNotMatch(page, /loadPersonaMovie|ffmpeg/i);
+    const browser = await import("../webMain/resources/movie-output.js");
     const events = [];
     globalThis.window = {
         isSecureContext: true,

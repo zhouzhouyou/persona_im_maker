@@ -33,12 +33,3 @@ internal actual suspend fun pickMovieDestination(name: String): MovieDestination
         }
     }
 }
-
-private external fun personaMovieReady(): Boolean
-private external fun loadPersonaMovie(): Promise<Unit>
-
-internal actual fun needsMovieDownload() = !personaMovieReady()
-
-internal actual suspend fun loadMovieSupport() {
-    loadPersonaMovie().await<Unit>()
-}

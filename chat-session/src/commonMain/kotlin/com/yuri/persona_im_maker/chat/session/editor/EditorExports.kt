@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yuri.im.schema.ChatSession
 import com.yuri.im.schema.Feed
+import com.yuri.im.schema.PlaybackStep
 import com.yuri.persona_im_maker.chat.session.*
 import com.yuri.persona_im_maker.chat.session.editor.ui.*
 import kotlinx.coroutines.*
@@ -29,26 +30,24 @@ internal class EditorExports {
         exportBytes = bytes
     }
 
-    fun video(session: ChatSession, list: Feed? = null, full: Boolean = false) {
-        videoSettings = MediaRequest(session, true, videoSpeed, feed = list, includeChats = full)
+    fun video(session: ChatSession, list: Feed? = null) {
+        videoSettings = MediaRequest(session, true, videoSpeed, feed = list)
     }
 
     @Composable
-    fun Dialogs(notify: (String) -> Unit) {
+    fun Dialogs(notify: (String) -> Unit, updateSteps: (List<PlaybackStep>) -> Unit = {}) {
         val coroutineScope = rememberCoroutineScope()
         videoSettings?.let { settings ->
-            var choices by remember(settings) { mutableStateOf(emptyMap<Int, Int>()) }
             VideoSettings(
-                settings.session, videoSpeed, choices,
-                feed = settings.feed, includeChats = settings.includeChats,
+                settings.session, videoSpeed,
+                feed = settings.feed, updateSteps = updateSteps,
                 onSpeed = { videoSpeed = it },
-                onChoice = { index, option -> choices = choices + (index to option) },
                 dismiss = { videoSettings = null },
                 render = {
                     videoSettings = null
                     extension = "mov"
                     exportFilename = safeName(it.session.alias)
-                    pendingVideo = it.copy(feed = settings.feed, includeChats = settings.includeChats)
+                    pendingVideo = it
                 },
             )
         }

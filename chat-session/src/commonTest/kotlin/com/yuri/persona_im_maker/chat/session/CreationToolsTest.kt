@@ -13,7 +13,11 @@ import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
 import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
-import com.yuri.persona_im_maker.chat.session.play.nextSpeed
+import com.yuri.persona_im_maker.chat.session.feed.*
+import com.yuri.persona_im_maker.chat.session.editor.VideoSize
+import com.yuri.persona_im_maker.chat.session.editor.MediaRequest
+import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
+import com.yuri.persona_im_maker.chat.session.feed.duplicateAt
 import kotlin.test.*
 import androidx.compose.ui.unit.Density
 import codes.chrishorner.personasns.TranscriptState
@@ -95,6 +99,29 @@ class CreationToolsTest {
     }
 
     @Test
+    fun duplicateKeepsRowMetadataAndGetsAnIndependentSessionId() {
+        val chat = ChatSession("one", "A", listOf(PlainText("Hi")), BackgroundParticle.SNOWFLAKE)
+        val original = FeedItem(chat, sender, "Preview", 6, 20, Weekday.Fr, FeedStatus.HOLD)
+        val next = original.copy(session = chat.copy(sessionID = "two"))
+        val feed = Feed("Test", listOf(original, next))
+        val rows = feed.duplicateAt(0).items
+        assertEquals(2, feed.items.size)
+        assertEquals(3, rows.map { it.session.sessionID }.distinct().size)
+        assertEquals(original, rows[0])
+        assertEquals(original, rows[1].copy(session = rows[1].session.copy(sessionID = "one")))
+        assertEquals(next, rows[2])
+    }
+
+    @Test
+    fun linkedPortraitSetsDefaultSpeakerExceptForGroupChats() {
+        assertEquals(MessageSenderSelf, defaultSpeaker(null))
+        assertEquals(MessageSenderSelf, defaultSpeaker(StandardMessageSender.SENDER_PHANTOM_THIEVES))
+        val other = StandardMessageSender.SENDER_ANN
+        val script = parseScript("hi\n我:ok\n龙司:yes", names, defaultSpeaker(other))
+        assertEquals(listOf(other, MessageSenderSelf, sender), script.messages.map { it.sender })
+    }
+
+    @Test
     fun scriptKeepsOrderAndColonsWithinMessages() {
         val result = parseScript("龙司：几点？\r\n\n我: 12:30\nRyuji: OK!\n见！", names)
         assertNull(result.errorLine)
@@ -133,8 +160,74 @@ class CreationToolsTest {
     }
 
     @Test
+    fun scriptCanJumpReverseReturnAndRevisitWithoutEditingTheList() {
+        val chat = ChatSession("1", "", listOf(PlainText("A"), PlainText("B"), PlainText("C")), BackgroundParticle.NONE)
+        val feed = Feed("list", (1..5).map { FeedItem(chat.copy(sessionID = it.toString()), sender) })
+        val plan = feed.compileScript("5-3 → 1 → 打开 4:2-3 → 返回 → Open 4 → Back → 打开 2")
+        assertNull(plan.error)
+        assertEquals(listOf(4, 3, 2, 0, 3, 3, 1), plan.visits.map { it.row })
+        assertEquals(chat.messages.drop(1), plan.visits[4].chat?.messages)
+        assertTrue(plan.visits[4].back)
+        assertFalse(plan.visits.last().back)
+        assertEquals(chat.messages, feed.items[3].session.messages)
+        for (bad in listOf("0", "6", "1-9", "open 1:3-2", "打开 2:1-4", "1 → 返回", "open 2, back, back")) {
+            assertNotNull(feed.compileScript(bad).error, bad)
+        }
+    }
+
+    @Test
+    fun onlyOpenedRangesRequireRepliesAndRepeatVisitsAreIndependent() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("id", "", listOf(question, PlainText("Hi"), question), BackgroundParticle.NONE)
+        val feed = Feed("Test", listOf(FeedItem(chat, sender)))
+        val visits = feed.compileScript("1 → 打开 1:2-3 → 返回 → 打开 1:1-1").visits
+        val request = MediaRequest(chat, true, 1f, feed = feed, visits = visits)
+        assertFalse(request.copy(replyChoices = mapOf(1 to 1)).hasAllReplies())
+        assertTrue(request.copy(replyChoices = mapOf(1 to 1, 2 to 0)).hasAllReplies())
+        assertFalse(request.copy(replyChoices = mapOf(1 to 1, 2 to 4)).hasAllReplies())
+        assertTrue(request.copy(visits = feed.compileScript("1").visits).hasAllReplies())
+    }
+
+    @Test
+    fun legacyPlansBindBeforeReordering() {
+        val chat = ChatSession("a", "", listOf(PlainText("Q")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf("a", "b").map { FeedItem(chat.copy(sessionID = it), sender) }, script = "打开 1")
+        val moved = feed.bindLegacySteps().copy(items = feed.items.reversed())
+        assertEquals("", moved.script)
+        assertEquals(1, StepResolver(moved).visits(moved.steps.single()).single().row)
+    }
+
+    @Test
+    fun visualStepsFollowChatsAndKeepAnswersAttachedAfterReordering() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("a", "", listOf(PlainText("Q"), question, PlainText("end")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf("c", "b", "a").map { FeedItem(chat.copy(sessionID = it), sender) })
+        val resolver = StepResolver(feed)
+        val move = PlaybackStep("c", open = false, fromId = "a")
+        assertEquals(listOf(2, 1, 0), resolver.visits(move).map { it.row })
+        assertEquals(listOf(2, 0), resolver.visits(move.copy(through = false)).map { it.row })
+        val first = PlaybackStep("b", start = 1, end = 1, replies = mapOf(1 to 1))
+        val second = PlaybackStep("b", replies = mapOf(1 to 0))
+        val visits = listOf(second, move, first).flatMap(resolver::visits)
+        assertEquals(mapOf(1 to 0, 3 to 1), visits.movieReplies())
+        assertEquals(mapOf(0 to 1), visits.last().replies)
+        assertTrue(resolver.visits(first.copy(replies = mapOf(1 to 8))).single().replies.isEmpty())
+        assertTrue(resolver.visits(first.copy(start = 9)).isEmpty())
+        assertTrue(resolver.visits(first.copy(sessionId = "missing")).isEmpty())
+        assertTrue(resolver.visits(first.copy(start = 0, end = 0)).movieReplies().isEmpty())
+    }
+
+    @Test
+    fun customVideoSizeRejectsInvalidDimensions() {
+        assertTrue(VideoSize.presets.all { it.valid })
+        assertTrue(VideoSize(480, 800).valid)
+        assertFalse(VideoSize(0, 1280).valid)
+        assertFalse(VideoSize(8192, 8192).valid)
+        assertEquals(2f, VideoSize.Default.density.density)
+    }
+
+    @Test
     fun readingTimeScalesWithSpeedAndRespectsPhotoAnimation() {
-        assertEquals(listOf(1f, 1.5f, 2f, 0.5f, 1f), generateSequence(1f, ::nextSpeed).take(5).toList())
         val short = PlainText("Hi")
         assertEquals(messageDuration(short, 1f), 2 * messageDuration(short, 2f))
         assertTrue(messageDuration(PlainText("Longer"), 1f) > messageDuration(short, 1f))

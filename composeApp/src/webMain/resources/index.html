@@ -19,26 +19,11 @@
                           repeatCount="indefinite"/>
     </circle>
 </svg>
-<script>
-    // No request until export is confirmed. Keep the picker synchronous with the later save click.
-    (() => {
-        let module, loading, retries = 0;
-        window.personaMovieReady = () => !!module;
-        window.loadPersonaMovie = () => {
-            if (!loading) {
-                const url = new URL("movie-output.js", document.baseURI);
-                if (retries) url.searchParams.set("retry", retries);
-                loading = import(url.href).then(value => { module = value; }).catch(error => {
-                    retries++;
-                    loading = null;
-                    throw error;
-                });
-            }
-            return loading;
-        };
-        window.pickPersonaMovie = name => module.pickPersonaMovie(name);
-    })();
+<script type="module">
+    import { pickPersonaMovie } from "./movie-output.js";
+    window.pickPersonaMovie = pickPersonaMovie;
 </script>
+<script src="drafts.js"></script>
 <script type="application/javascript" src="composeApp.js"></script>
 </body>
 </html>

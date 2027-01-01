@@ -24,6 +24,3 @@ internal actual suspend fun pickMovieDestination(name: String): MovieDestination
         }
     }
 }
-
-internal actual fun needsMovieDownload() = false
-internal actual suspend fun loadMovieSupport() = Unit

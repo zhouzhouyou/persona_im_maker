@@ -20,6 +20,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
+import kotlin.math.roundToInt
 import codes.chrishorner.personasns.BackgroundParticles
 import codes.chrishorner.personasns.PersonaRed
 import codes.chrishorner.personasns.Portraits
@@ -95,7 +97,7 @@ fun ChatSessionView(
                 }) {
                     Text(stringResource(if (auto) ChatSessionRes.string.pause_auto else ChatSessionRes.string.start_auto), color = Color.White)
                 }
-                TextButton(onClick = { speed = nextSpeed(speed) }) { Text("${speed}×", color = Color.White) }
+                SpeedSlider(speed, { speed = it }, Modifier.width(174.dp).padding(end = 12.dp), dark = true)
             }
         }
     }
@@ -134,11 +136,20 @@ internal fun PlaybackScene(
     }
 }
 
-internal fun nextSpeed(current: Float): Float = when (current) {
-    0.5f -> 1f
-    1f -> 1.5f
-    1.5f -> 2f
-    else -> 0.5f
+@Composable
+internal fun SpeedSlider(speed: Float, change: (Float) -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
+    val label = stringResource(ChatSessionRes.string.play_speed)
+    val value = "${(speed * 10).roundToInt() / 10f}×"
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Slider(
+            value = speed, onValueChange = { change((it * 10).roundToInt() / 10f) },
+            valueRange = .5f..2f, steps = 14,
+            modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = value },
+            colors = if (dark) SliderDefaults.colors(thumbColor = Color.White,
+                activeTrackColor = Color.White, inactiveTrackColor = Color.DarkGray) else SliderDefaults.colors(),
+        )
+        Text(value, Modifier.padding(start = 8.dp).width(42.dp), maxLines = 1)
+    }
 }
 
 internal fun messageDuration(message: ChatMessage, speed: Float): Int {

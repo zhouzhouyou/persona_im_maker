@@ -30,4 +30,18 @@ data class Feed(
     val name: String,
     val items: List<FeedItem>,
     val background: BackgroundParticle = BackgroundParticle.NONE,
+    val script: String = "", // Legacy text plans are imported by the visual editor.
+    val steps: List<PlaybackStep> = emptyList(),
+)
+
+/** Message positions are zero-based. A null end follows the end of the conversation. */
+data class PlaybackStep(
+    val sessionId: String,
+    val open: Boolean = true,
+    val start: Int = 0,
+    val end: Int? = null,
+    val back: Boolean = true,
+    val replies: Map<Int, Int> = emptyMap(),
+    val fromId: String? = null,
+    val through: Boolean = true,
 )

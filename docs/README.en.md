@@ -6,6 +6,8 @@ Write a Persona 5-style group chat, add photos and reply choices, then share the
 
 ## Write a conversation
 
+Choose **Single chat** or **Chat list** on the home screen. Tap the disk icon to save manually.
+
 Edit the sample chat or clear it from the **⋮** menu. Open **Quick edit**, paste one message per line and tap **Append 3**.
 
 ```text
@@ -18,15 +20,17 @@ Tap a message to edit it. Use **＋** to add a message, send an image or create 
 
 ## Build a feed
 
-Open **Edit feed**. Tap **＋** to create a chat or use **⋮** to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages. The **⋮** menu saves the whole feed as a `.piml` file or exports a screenshot, a feed animation or a video with all chats.
+Open **Chat list**. Tap **＋** to create a chat or use the import menu to add a `.pim` file. Tap a card to set its portrait, date, preview and initial status. Use the pencil to edit its messages or the copy button to duplicate the chat below it. New messages default to the selected portrait, or yourself for Phantom Thieves group chats. Use the export button to save a `.piml` file and the image menu to export a screenshot or a scripted video. On narrow screens, open **⋮** for these actions.
+
+Choose **Play → Playback order**. Use **Move cursor** to pick a start and destination, or **Play chat** to choose a conversation. Tap **Start here** and **End here** on the messages, then select replies directly under each question. Drag cards to reorder them. Preview waits for any unanswered question. Export requires all replies to be set.
 
 ## Play and share
 
-Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Tap the speed button to change the pace.
+Use the top play button to start from the beginning, or the button beside a message to start there. **Auto play** waits for your reply at each choice. Drag the speed slider to change the pace.
 
-- **Keep editing later.** Before refreshing or closing the page, use **⋮ → Export session · PIM**. Reopen the `.pim` file with **⋮ → Import**.
+- **Back up or transfer.** To keep a separate copy, use **⋮ → Export session · PIM**. Reopen the `.pim` file with **⋮ → Import**.
 - **Share an image.** Choose the PNG export in **⋮** to save the full conversation.
-- **Share a video.** Choose the MOV export in **⋮**, select your replies and speed, then confirm the filename. Keep the page open until recording finishes.
+- **Share a video.** Choose the MOV export in **⋮**, select your replies, speed and resolution, then confirm the filename. Keep the page open until recording finishes.
 
 ---
 

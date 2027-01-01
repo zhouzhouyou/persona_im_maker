@@ -2,6 +2,21 @@
 
 [Home](../README.md) · [Development](development.md) · [Testing](testing.md)
 
+## Local drafts
+
+The launch screen shows one single chat and one chat list. Edits to a linked
+chat update its list draft immediately, even before returning to the list.
+The selected portrait is the default speaker for new messages and unlabeled
+lines in Quick edit. Phantom Thieves group chats keep the usual self default.
+
+The app writes `chat.pim` and `feed.piml` independently. Desktop stores them
+in `~/.persona-im-maker/`, Android uses the app's private no-backup directory,
+and browsers use the `projects` store in the origin's `persona-im-maker`
+IndexedDB database. The package limits below also apply to local drafts.
+Wait for **Saved** before closing. A read error pauses autosave for the affected
+draft until you confirm replacement. Export a separate copy before clearing
+site data, removing the app or working on a different device.
+
 ## Quick edit and playback
 
 Use **快速编辑 / Quick edit** above the message list to append text in bulk.
@@ -18,16 +33,16 @@ lengths show the line number and prevent a partial append.
 
 Tap a message card to edit it. Its play button previews the conversation starting
 at that message. The toolbar plays the entire conversation. Auto play waits for
-a reply selection, then continues to the last message. The speed button cycles
-through 0.5×, 1×, 1.5× and 2× reading speeds.
+a reply selection, then continues to the last message. The speed slider runs from 0.5× to 2× in 0.1× increments.
 
 ## PNG and MOV exports
 
 The overflow menu supports three local file exports. PIM retains the editable
 session. PNG renders the entire conversation at 720 px wide (up to 32,000 px
-high). MOV creates a silent 720 × 1280 QuickTime Photo-JPEG video.
-Both exports capture the playback composables at 2×
-density without controls or system insets. PNG lays out every settled message
+high). MOV creates a silent QuickTime Photo-JPEG video. The default is 720 × 1280.
+Choose a preset or enter custom dimensions (128 to 8192 pixels per side,
+up to 16 million pixels per frame). The player lays out the scene for that
+aspect ratio. Both exports omit controls and system insets. PNG lays out every settled message
 including reply options. MOV records the real player in real time, including
 scrolling, image reveals, typing and particles. Choose the reply for each prompt before
 recording. The video highlights and sends the chosen replies without changing
@@ -37,10 +52,8 @@ without selecting one. PNG prepares up to 16 million photo pixels at once.
 
 ## Streaming and browser storage
 
-The web client ships without FFmpeg. Its small file writer is dynamically
-imported from the same site only after confirmation in the video settings.
-The page shares one download, caches it for the page lifetime and offers
-retry after failure. A worker is fetched only if OPFS requires synchronous
+The web client loads its small file writer with the page and ships without FFmpeg.
+A worker is fetched only if OPFS requires synchronous
 writes. Deploy both `movie-output.js` and `movie-writer.js` beside `index.html`.
 
 Choose a video filename before recording. Each JPEG is written to a separate
@@ -119,6 +132,18 @@ project. Import validates all references and images before replacing the feed.
 
 Opening a chat marks it read. Leaving a question unanswered shows HOLD and
 reopening the chat resumes the question. Starting a new preview restores the
-authored statuses. The PNG captures the first screen. The list movie scrolls
-through the entries. The full movie visits each nonempty chat in order and
-returns to the list after each one. Choose all replies before recording.
+authored statuses. The PNG captures the first screen.
+The visual editor stores ordered `steps` in `feed.json`. A move has a start and
+destination chat, and can visit intermediate rows. A play step stores a chat,
+an inclusive message range, a return preference and its own replies.
+A missing end follows the last message. Old text scripts are read as steps.
+
+Use the import and export icons in **Playback order** to transfer a JSON
+sequence separately. The file contains settings and references to the original
+chat IDs, plus the selected reply text. Open the matching list first. If a
+reply has changed or a legacy JSON file lacks its text, choose it again. Share the PIML file to include the
+conversations and images. Importing a sequence asks before replacing the order.
+
+In preview, a preset reply is sent automatically. An unanswered question waits
+for a manual choice. A manual preview choice does not overwrite the plan.
+For MOV export, choose a reply in every played range, including repeat visits.
