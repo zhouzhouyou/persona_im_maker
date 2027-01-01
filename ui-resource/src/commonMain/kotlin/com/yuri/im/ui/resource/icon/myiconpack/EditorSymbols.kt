@@ -38,3 +38,8 @@ private val undo by lazy { symbol("undo", "M280-200v-80h284q63 0 109.5-40T720-42
 private val redo by lazy { symbol("redo", "M396-200q-97 0-166.5-63T160-420q0-94 69.5-157T396-640h252L544-744l56-56 200 200-200 200-56-56 104-104H396q-63 0-109.5 40T240-420q0 60 46.5 100T396-280h284v80H396Z") }
 val MyIconPack.Undo get() = undo
 val MyIconPack.Redo get() = redo
+
+private val toTop by lazy { symbol("vertical_align_top", "M160-800h640v80H160v-80Zm280 640v-328L336-384l-56-56 200-200 200 200-56 56-104-104v328h-80Z") }
+private val toBottom by lazy { symbol("vertical_align_bottom", "M160-240h640v80H160v-80Zm320-80L280-520l56-56 104 104v-328h80v328l104-104 56 56-200 200Z") }
+val MyIconPack.ToTop get() = toTop
+val MyIconPack.ToBottom get() = toBottom

@@ -61,9 +61,6 @@ internal fun ChatSessionEditorView(
     }
     // The standalone and linked editors share favorites but have different view models.
     LaunchedEffect(model) { model.refreshFavoriteSenders() }
-    var isManagementMode by remember {
-        mutableStateOf(false)
-    }
 
     var dialogState: ChatMessageEditScreenState by remember {
         mutableStateOf(ChatMessageEditScreenState.None)
@@ -117,7 +114,7 @@ internal fun ChatSessionEditorView(
     val entriesLazyListState = rememberLazyListState()
     val fabVisible by remember {
         derivedStateOf {
-            !isManagementMode && (entriesLazyListState.firstVisibleItemIndex == 0 || entriesLazyListState.canScrollForward)
+            entriesLazyListState.firstVisibleItemIndex == 0 || entriesLazyListState.canScrollForward
         }
     }
 
@@ -148,8 +145,6 @@ internal fun ChatSessionEditorView(
                             rowScope = this,
                             speaker = speaker,
                             openFeed = openFeed,
-                            isManagementMode = isManagementMode,
-                            updateManagementMode = { isManagementMode = it },
                             sendUIEvent = model::sendUIEvent,
                             updateChatMessageEditScreenState = { dialogState = it },
                             importSessionFile = { if (!fileBusy) filePicker.launch() },
@@ -192,7 +187,6 @@ internal fun ChatSessionEditorView(
                 getEntriesLazyListState = { entriesLazyListState },
                 entries = state.entries,
                 images = state.images,
-                isManagementMode = isManagementMode,
                 updateChatMessageEditDialogState = { dialogState = it },
             )
         }
@@ -235,8 +229,6 @@ private fun ChatSessionEditorMenuActions(
     rowScope: RowScope,
     speaker: MessageSender,
     openFeed: (() -> Unit)?,
-    isManagementMode: Boolean,
-    updateManagementMode: (Boolean) -> Unit,
     sendUIEvent: (ChatSessionEditorUIEvent) -> Unit,
     updateChatMessageEditScreenState: (ChatMessageEditScreenState) -> Unit,
     importSessionFile: () -> Unit,
@@ -267,15 +259,6 @@ private fun ChatSessionEditorMenuActions(
         EditorAction(MyIconPack.Add, stringResource(ChatSessionRes.string.btn_new)) {
             updateChatMessageEditScreenState(ChatMessageEditScreenState.New(speaker))
         }
-        IconButton(onClick = { updateManagementMode(!isManagementMode) }) {
-            Icon(
-                if (isManagementMode) MyIconPack.Check else MyIconPack.Reorder,
-                contentDescription = if (isManagementMode) stringResource(ChatSessionRes.string.btn_exit_management_mode) else stringResource(
-                    ChatSessionRes.string.btn_management_mode
-                )
-            )
-        }
-
         MoreMenuActions(
             buildList {
                 if (openFeed != null) add(MoreMenuAction.Action(ChatSessionRes.string.feed_editor, onClick = openFeed))
@@ -325,7 +308,6 @@ private fun ChatSessionEditorContent(
     getEntriesLazyListState: () -> LazyListState,
     entries: List<ChatSessionEntry>,
     images: Map<String, ImageAsset>,
-    isManagementMode: Boolean,
     updateChatMessageEditDialogState: (ChatMessageEditScreenState) -> Unit,
 ) {
     var searching by remember { mutableStateOf(false) }
@@ -398,7 +380,6 @@ private fun ChatSessionEditorContent(
             listState = getEntriesLazyListState,
             entries = entries,
             images = images,
-            isManagementMode = isManagementMode,
             onDelete = { sendUIEvent(ChatSessionEditorUIEvent.DeleteEntry(it.id)) },
             onEdit = {
                 updateChatMessageEditDialogState(ChatMessageEditScreenState.Modify(it))

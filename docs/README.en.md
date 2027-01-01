@@ -20,6 +20,8 @@ Tap a message to edit it. Use **＋** to add a message, send an image or create 
 
 Tap the magnifying glass to find a sender, message or reply. Enter `#30` to jump to message 30.
 
+Drag the six dots beside a message to reorder it. Tap them to move it up, down, to the top or to the bottom.
+
 Use the curved arrows to undo or redo message edits. Each drag or batch counts as one edit. Press Ctrl or ⌘ + Z to undo and add Shift to redo.
 
 ## Build a feed

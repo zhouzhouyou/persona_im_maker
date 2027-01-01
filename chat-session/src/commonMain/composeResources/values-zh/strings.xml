@@ -12,8 +12,6 @@
     <string name="image_invalid">无法读取图片，请选择尺寸限制内的有效 PNG 或 JPEG 图片。</string>
     <string name="playback_auto">自动布局播放</string>
     <string name="playback_full_screen">全屏播放</string>
-    <string name="btn_management_mode">管理模式</string>
-    <string name="btn_exit_management_mode">退出管理模式</string>
     <string name="btn_save">保存</string>
     <string name="btn_export">导出会话 · PIM</string>
     <string name="btn_import">导入</string>
@@ -28,7 +26,12 @@
     <string name="btn_save_entry">保存</string>
     <string name="btn_cancel">取消</string>
     <string name="list_title_conversations">对话列表</string>
-    <string name="drag_handle">拖拽手柄</string>
+    <string name="drag_handle">拖动排序</string>
+    <string name="move_message">第 %1$d 条，拖动排序或点按移动</string>
+    <string name="move_up">上移一条</string>
+    <string name="move_down">下移一条</string>
+    <string name="move_top">移到顶部</string>
+    <string name="move_bottom">移到底部</string>
     <string name="btn_edit">编辑</string>
     <string name="btn_delete">删除</string>
     <string name="label_emotion_marker">情感标记</string>

@@ -12,8 +12,6 @@
     <string name="image_invalid">Unable to read this image. Choose a valid PNG or JPEG within the size limits.</string>
     <string name="playback_auto">Play with automatic layout</string>
     <string name="playback_full_screen">Play in full screen</string>
-    <string name="btn_management_mode">Management Mode</string>
-    <string name="btn_exit_management_mode">Exit Management Mode</string>
     <string name="btn_save">Save</string>
     <string name="btn_export">Export session · PIM</string>
     <string name="btn_import">Import</string>
@@ -28,7 +26,12 @@
     <string name="btn_save_entry">Save</string>
     <string name="btn_cancel">Cancel</string>
     <string name="list_title_conversations">Conversation List</string>
-    <string name="drag_handle">Drag Handle</string>
+    <string name="drag_handle">Drag to reorder</string>
+    <string name="move_message">Message %1$d. Drag to reorder or tap to move</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="move_top">Move to top</string>
+    <string name="move_bottom">Move to bottom</string>
     <string name="btn_edit">Edit</string>
     <string name="btn_delete">Delete</string>
     <string name="label_emotion_marker">Emotion Marker</string>
