@@ -14,7 +14,36 @@ object PimListFile {
         val background: JsonBackgroundParticle,
         val items: List<Row>,
         val script: String = "",
+        val steps: List<Step> = emptyList(),
     )
+
+    @Serializable
+    private data class Step(
+        val sessionId: String,
+        val open: Boolean,
+        val start: Int,
+        val end: Int?,
+        val back: Boolean,
+        val replies: Map<Int, Int>,
+        val fromId: String? = null,
+        val through: Boolean = true,
+    ) {
+        fun model() = PlaybackStep(sessionId, open, start, end, back, replies, fromId, through)
+    }
+
+    private fun PlaybackStep.dto() = Step(sessionId, open, start, end, back, replies, fromId, through)
+
+    @Serializable
+    private data class SequenceFile(val version: Int, val steps: List<Step>)
+
+    fun encodeSteps(steps: List<PlaybackStep>): ByteArray =
+        Json.encodeToString(SequenceFile(1, steps.map { it.dto() })).encodeToByteArray()
+
+    fun decodeSteps(bytes: ByteArray): List<PlaybackStep> {
+        val file = Json.decodeFromString<SequenceFile>(bytes.decodeToString(throwOnInvalidSequence = true))
+        require(file.version == 1)
+        return file.steps.map { it.model() }
+    }
 
     @Serializable
     private data class Row(
@@ -32,7 +61,8 @@ object PimListFile {
             Row("sessions/$index.pim", item.sender.toJsonMessageSender(), item.summary,
                 item.month, item.day, item.weekday.name, item.status.name)
         }
-        val manifest = Json.encodeToString(Manifest(1, feed.name, feed.background.toDto(), rows, feed.script)).encodeToByteArray()
+        val steps = feed.steps.map { it.dto() }
+        val manifest = Json.encodeToString(Manifest(1, feed.name, feed.background.toDto(), rows, feed.script, steps)).encodeToByteArray()
         require(manifest.size <= 1024 * 1024) { "Feed manifest is too large" }
         val entries = linkedMapOf("feed.json" to manifest)
         var total = manifest.size.toLong()
@@ -56,6 +86,7 @@ object PimListFile {
             FeedItem(PimSessionFile.decode(entries.getValue(row.path)), row.sender.toMessageSender(),
                 row.summary, row.month, row.day, Weekday.valueOf(row.weekday), FeedStatus.valueOf(row.status))
         }
-        return Feed(manifest.name, items, manifest.background.toModel(), manifest.script)
+        val steps = manifest.steps.map { it.model() }
+        return Feed(manifest.name, items, manifest.background.toModel(), manifest.script, steps)
     }
 }

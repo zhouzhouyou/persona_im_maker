@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yuri.im.schema.ChatSession
 import com.yuri.im.schema.Feed
+import com.yuri.im.schema.PlaybackStep
 import com.yuri.persona_im_maker.chat.session.*
 import com.yuri.persona_im_maker.chat.session.editor.ui.*
 import kotlinx.coroutines.*
@@ -34,12 +35,12 @@ internal class EditorExports {
     }
 
     @Composable
-    fun Dialogs(notify: (String) -> Unit, updateScript: (String) -> Unit = {}) {
+    fun Dialogs(notify: (String) -> Unit, updateSteps: (List<PlaybackStep>) -> Unit = {}) {
         val coroutineScope = rememberCoroutineScope()
         videoSettings?.let { settings ->
             VideoSettings(
                 settings.session, videoSpeed,
-                feed = settings.feed, updateScript = updateScript,
+                feed = settings.feed, updateSteps = updateSteps,
                 onSpeed = { videoSpeed = it },
                 dismiss = { videoSettings = null },
                 render = {

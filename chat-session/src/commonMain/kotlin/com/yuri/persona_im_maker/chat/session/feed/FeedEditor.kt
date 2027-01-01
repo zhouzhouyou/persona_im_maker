@@ -200,12 +200,15 @@ internal fun FeedEditor(
             confirmButton = {
                 TextButton(onClick = {
                     if (replace) feedPicker.launch()
-                    else update(feed.copy(items = feed.items.filterNot { it == remove }))
+                    else update(feed.copy(
+                        items = feed.items.filterNot { it == remove },
+                        steps = feed.steps.filterNot { it.sessionId == remove?.session?.sessionID || it.fromId == remove?.session?.sessionID },
+                    ))
                     dismiss()
                 }) { Text(stringResource(if (replace) ChatSessionRes.string.feed_replace else ChatSessionRes.string.btn_delete)) }
             })
     }
-    exports.Dialogs(::notify) { update(feed.copy(script = it)) }
+    exports.Dialogs(::notify) { update(feed.copy(script = "", steps = it)) }
     if (busy) FileProgress()
 }
 

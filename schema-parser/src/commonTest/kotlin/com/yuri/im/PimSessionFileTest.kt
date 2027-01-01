@@ -23,6 +23,9 @@ class PimSessionFileTest {
         assertEquals(feed, PimListFile.decode(bytes))
         val scripted = feed.copy(script = "2-1 → 打开 2:1-3 → 返回")
         assertEquals(scripted, PimListFile.decode(PimListFile.encode(scripted)))
+        val steps = listOf(PlaybackStep("test-session", replies = mapOf(3 to 1)), PlaybackStep("test-session", open = false, fromId = "test-session"))
+        assertEquals(steps, PimListFile.decodeSteps(PimListFile.encodeSteps(steps)))
+        assertEquals(steps, PimListFile.decode(PimListFile.encode(feed.copy(steps = steps))).steps)
         val entries = StoredZip.decode(bytes, feed = true)
         assertEquals(session(), PimSessionFile.decode(entries.getValue("sessions/1.pim")))
         assertFailsWith<IllegalArgumentException> { PimSessionFile.decode(bytes) }

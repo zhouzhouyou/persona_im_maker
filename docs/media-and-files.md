@@ -133,14 +133,16 @@ project. Import validates all references and images before replacing the feed.
 Opening a chat marks it read. Leaving a question unanswered shows HOLD and
 reopening the chat resumes the question. Starting a new preview restores the
 authored statuses. The PNG captures the first screen.
-The optional `script` field in `feed.json` stores the playback order. Numbers
-refer to current row positions, starting at 1. Separate steps with arrows,
-commas or line breaks. Both Chinese and English commands work.
+The visual editor stores ordered `steps` in `feed.json`. A move has a start and
+destination chat, and can visit intermediate rows. A play step stores a chat,
+an inclusive message range, a return preference and its own replies.
+A missing end follows the last message. Old text scripts are read as steps.
 
-- `3 → 7` jumps between rows. `3-7` visits each row and `7-3` reverses direction.
-- `Open 2` plays chat 2. `Open 2:3` starts at message 3 and `Open 2:3-5`
-  stops after message 5. Empty chats can only be highlighted.
-- `Back` returns to the list. A subsequent visit also returns automatically.
-  End with `Back` to finish the video on the list.
-- Preview waits at each question. Export requires a reply for every occurrence,
-  including repeated visits. Editing the order can reset the selected answers.
+Use the import and export icons in **Playback order** to transfer a JSON
+sequence separately. The file contains settings and references to the original
+chat IDs. Open the matching list first. Share the PIML file to include the
+conversations and images. Importing a sequence asks before replacing the order.
+
+In preview, a preset reply is sent automatically. An unanswered question waits
+for a manual choice. A manual preview choice does not overwrite the plan.
+For MOV export, choose a reply in every played range, including repeat visits.

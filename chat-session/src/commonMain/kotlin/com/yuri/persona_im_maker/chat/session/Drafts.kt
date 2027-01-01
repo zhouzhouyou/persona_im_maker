@@ -94,7 +94,12 @@ internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
         val index = feed.items.indexOfFirst { it.session.sessionID == linkedId }
         if (index < 0) return
         val row = feed.items[index]
-        list.update(feed.copy(items = feed.items.toMutableList().apply {
+        val steps = if (row.session.messages == chat.messages) feed.steps else feed.steps.map { step ->
+            if (step.sessionId != linkedId) step else step.copy(replies = step.replies.filterKeys { index ->
+                chat.messages.getOrNull(index) == row.session.messages.getOrNull(index)
+            })
+        }
+        list.update(feed.copy(steps = steps, items = feed.items.toMutableList().apply {
             set(index, row.copy(session = chat.copy(sessionID = row.session.sessionID)))
         }))
     }

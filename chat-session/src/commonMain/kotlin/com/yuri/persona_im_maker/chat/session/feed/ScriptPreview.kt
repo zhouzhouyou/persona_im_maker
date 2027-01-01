@@ -26,27 +26,37 @@ internal fun ScriptPreview(feed: Feed, visits: List<Visit>, speed: Float, close:
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val playback = remember { FeedPlayback(feed, visits.first().row) }
         val density = LocalDensity.current
-        var active by remember { mutableStateOf<Pair<ChatSession, TranscriptState>?>(null) }
+        var active by remember { mutableStateOf<Pair<Visit, TranscriptState>?>(null) }
         Box(Modifier.fillMaxSize()) {
             val chat = active
             if (chat == null) FeedScene(playback, Modifier.fillMaxSize())
-            else PlaybackScene(chat.first, chat.second.entries, Modifier.fillMaxSize(),
-                selectOption = chat.second::selectOption, navBack = close)
+            else {
+                val preset = chat.second.entries.lastIndex in chat.first.replies
+                PlaybackScene(checkNotNull(chat.first.chat), chat.second.entries, Modifier.fillMaxSize(),
+                    replyChoices = chat.first.replies,
+                    selectOption = if (preset) null else chat.second::selectOption, navBack = close)
+            }
             Surface(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
                 color = Color.Black, contentColor = Color.White, shape = MaterialTheme.shapes.large) {
                 EditorAction(MyIconPack.Close, stringResource(ChatSessionRes.string.feed_back), onClick = close)
             }
         }
         LaunchedEffect(Unit) {
-            playback.runScript(visits, speed, showList = { delay(it.toLong()) }, showChat = { session ->
-                if (session == null) active = null
+            playback.runScript(visits, speed, showList = { delay(it.toLong()) }, showChat = { visit ->
+                if (visit == null) active = null
                 else {
+                    val session = checkNotNull(visit.chat)
                     val state = TranscriptState(session, density, this)
-                    active = session to state
-                    for (message in session.messages) {
+                    active = visit to state
+                    for ((index, message) in session.messages.withIndex()) {
                         state.advance()
                         if (message is ReplyOptions) {
-                            snapshotFlow { state.entries.last().message }.first { it !is ReplyOptions }
+                            val answer = visit.replies[index]
+                            if (answer == null) snapshotFlow { state.entries.last().message }.first { it !is ReplyOptions }
+                            else {
+                                delay(messageDuration(message, speed).toLong())
+                                state.selectOption(answer)
+                            }
                         }
                         val last = state.entries.last()
                         delay(messageDuration(last.message, speed).toLong())

@@ -33,20 +33,6 @@ internal fun MediaRequest.hasAllReplies(): Boolean {
     }
 }
 
-private data class Prompt(val key: Int, val chat: ChatSession, val index: Int, val step: Int)
-
-private fun prompts(session: ChatSession, visits: List<Visit>) = buildList {
-    var offset = 0
-    fun collect(chat: ChatSession, step: Int) {
-        chat.messages.forEachIndexed { index, message ->
-            if (message is ReplyOptions) add(Prompt(offset + index, chat, index, step))
-        }
-        offset += chat.messages.size
-    }
-    if (visits.isEmpty()) collect(session, -1)
-    else visits.forEachIndexed { step, visit -> visit.chat?.let { collect(it, step) } }
-}
-
 @Composable
 internal fun VideoSettings(
     session: ChatSession,
@@ -55,89 +41,67 @@ internal fun VideoSettings(
     dismiss: () -> Unit,
     render: (MediaRequest) -> Unit,
     feed: Feed? = null,
-    updateScript: (String) -> Unit = {},
+    updateSteps: (List<PlaybackStep>) -> Unit = {},
 ) {
-    var script by remember { mutableStateOf(feed?.script.orEmpty()) }
-    val plan = remember(script) { feed?.compileScript(script) ?: FeedPlan() }
-    val visits = plan.visits
-    val prompts = remember(plan) { prompts(session, visits) }
-    var choices by remember(plan) { mutableStateOf(emptyMap<Int, Int>()) }
-    var preview by remember { mutableStateOf(false) }
-    var size by remember { mutableStateOf(VideoSize.Default) }
-    val valid = feed == null || visits.isNotEmpty()
-    if (preview && feed != null) {
-        ScriptPreview(feed, visits, speed) { preview = false }
+    if (feed != null) {
+        PlaybackEditor(feed, session, speed, onSpeed, dismiss, render, updateSteps)
         return
     }
+    var choices by remember { mutableStateOf(emptyMap<Int, Int>()) }
+    val prompts = remember(session) { session.messages.indices.filter { session.messages[it] is ReplyOptions } }
+    var size by remember { mutableStateOf(VideoSize.Default) }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(stringResource(if (feed == null) ChatSessionRes.string.export_mov else ChatSessionRes.string.feed_script)) },
+        title = { Text(stringResource(ChatSessionRes.string.export_mov)) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (feed != null) item {
-                    ScriptInput(feed, script, plan) {
-                        script = it
-                        updateScript(it)
-                    }
-                }
                 item {
                     SpeedSlider(speed, onSpeed, Modifier.fillMaxWidth())
                     ResolutionPicker(size) { size = it }
                     Text(stringResource(ChatSessionRes.string.video_hint), style = MaterialTheme.typography.bodySmall)
-                    if (prompts.isNotEmpty()) {
-                        Text(stringResource(ChatSessionRes.string.video_choices, choices.size, prompts.size))
-                    }
+                    if (prompts.isNotEmpty()) Text(stringResource(ChatSessionRes.string.video_choices, choices.size, prompts.size))
                 }
-                items(prompts) { prompt ->
-                    val index = prompt.index
-                    val options = (prompt.chat.messages[index] as ReplyOptions).options
+                items(prompts) { index ->
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    val visit = visits.getOrNull(prompt.step)
-                    if (visit != null && feed != null) {
-                        Text(stringResource(ChatSessionRes.string.feed_prompt, prompt.step + 1,
-                            visit.row + 1, feed.items[visit.row].previewText()), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(stringResource(ChatSessionRes.string.video_reply, (visit?.start ?: 0) + index + 1),
-                        style = MaterialTheme.typography.labelLarge)
-                    if (index > 0) prompt.chat.messages[index - 1].text?.let {
+                    Text(stringResource(ChatSessionRes.string.video_reply, index + 1), style = MaterialTheme.typography.labelLarge)
+                    if (index > 0) session.messages[index - 1].text?.let {
                         Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Column(Modifier.selectableGroup()) {
-                        options.forEachIndexed { option, text ->
-                            val selected = choices[prompt.key] == option
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected, enabled = text.isNotBlank(), role = Role.RadioButton) {
-                                    choices = choices + (prompt.key to option)
-                                }, verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                RadioButton(selected, onClick = null, enabled = text.isNotBlank())
-                                Text(text)
-                            }
-                        }
-                    }
-                    if (options.none { it.isNotBlank() }) {
-                        Text(stringResource(ChatSessionRes.string.video_empty_reply), color = MaterialTheme.colorScheme.error)
+                    ReplyPicker(session.messages[index] as ReplyOptions, choices[index]) {
+                        choices = choices + (index to it)
                     }
                 }
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(ChatSessionRes.string.btn_cancel)) } },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (feed != null) TextButton(enabled = valid, onClick = { preview = true }) {
-                    Text(stringResource(ChatSessionRes.string.script_preview))
-                }
-                Button(enabled = valid && size.valid && choices.size == prompts.size, onClick = {
-                    render(MediaRequest(session, true, speed, choices, feed = feed, visits = visits, resolution = size))
-                }) { Text(stringResource(ChatSessionRes.string.render_video)) }
-            }
+            Button(enabled = size.valid && session.hasAllReplies(choices), onClick = {
+                render(MediaRequest(session, true, speed, choices, resolution = size))
+            }) { Text(stringResource(ChatSessionRes.string.render_video)) }
         },
     )
 }
 
 @Composable
+internal fun ReplyPicker(message: ReplyOptions, choice: Int?, choose: (Int) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        message.options.forEachIndexed { option, text ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(choice == option, enabled = text.isNotBlank(), role = Role.RadioButton) { choose(option) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadioButton(choice == option, onClick = null, enabled = text.isNotBlank())
+                Text(text)
+            }
+        }
+    }
+    if (message.options.none { it.isNotBlank() }) {
+        Text(stringResource(ChatSessionRes.string.video_empty_reply), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ResolutionPicker(size: VideoSize, change: (VideoSize) -> Unit) {
+internal fun ResolutionPicker(size: VideoSize, change: (VideoSize) -> Unit) {
     var custom by remember { mutableStateOf(size !in VideoSize.presets) }
     var expanded by remember { mutableStateOf(false) }
     var width by remember { mutableStateOf(size.width.toString()) }

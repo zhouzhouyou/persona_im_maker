@@ -13,7 +13,7 @@ import com.yuri.persona_im_maker.chat.session.editor.parseScript
 import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
 import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
-import com.yuri.persona_im_maker.chat.session.feed.compileScript
+import com.yuri.persona_im_maker.chat.session.feed.*
 import com.yuri.persona_im_maker.chat.session.editor.VideoSize
 import com.yuri.persona_im_maker.chat.session.editor.MediaRequest
 import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
@@ -186,6 +186,26 @@ class CreationToolsTest {
         assertTrue(request.copy(replyChoices = mapOf(1 to 1, 2 to 0)).hasAllReplies())
         assertFalse(request.copy(replyChoices = mapOf(1 to 1, 2 to 4)).hasAllReplies())
         assertTrue(request.copy(visits = feed.compileScript("1").visits).hasAllReplies())
+    }
+
+    @Test
+    fun visualStepsFollowChatsAndKeepAnswersAttachedAfterReordering() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("a", "", listOf(PlainText("Q"), question, PlainText("end")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf("c", "b", "a").map { FeedItem(chat.copy(sessionID = it), sender) })
+        val resolver = StepResolver(feed)
+        val move = PlaybackStep("c", open = false, fromId = "a")
+        assertEquals(listOf(2, 1, 0), resolver.visits(move).map { it.row })
+        assertEquals(listOf(2, 0), resolver.visits(move.copy(through = false)).map { it.row })
+        val first = PlaybackStep("b", start = 1, end = 1, replies = mapOf(1 to 1))
+        val second = PlaybackStep("b", replies = mapOf(1 to 0))
+        val visits = listOf(second, move, first).flatMap(resolver::visits)
+        assertEquals(mapOf(1 to 0, 3 to 1), visits.movieReplies())
+        assertEquals(mapOf(0 to 1), visits.last().replies)
+        assertTrue(resolver.visits(first.copy(replies = mapOf(1 to 8))).single().replies.isEmpty())
+        assertTrue(resolver.visits(first.copy(start = 9)).isEmpty())
+        assertTrue(resolver.visits(first.copy(sessionId = "missing")).isEmpty())
+        assertTrue(resolver.visits(first.copy(start = 0, end = 0)).movieReplies().isEmpty())
     }
 
     @Test

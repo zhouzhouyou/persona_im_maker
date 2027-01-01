@@ -245,7 +245,8 @@ private suspend fun recordFeed(
     }
 
     var offset = 0
-    playback.runScript(request.visits, request.speed, ::showList, showChat = { chat ->
+    playback.runScript(request.visits, request.speed, ::showList, showChat = { visit ->
+        val chat = visit?.chat
         if (chat == null) display(null)
         else {
             val answers = chat.localReplies(offset, request.replyChoices)
