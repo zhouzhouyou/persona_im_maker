@@ -31,7 +31,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.uuid.Uuid
 
 private data class CardStep(val step: PlaybackStep, val id: String = Uuid.random().toHexString())
-private data class Editing(val index: Int, val open: Boolean)
+private data class Editing(val index: Int, val open: Boolean, val findReply: Boolean = false)
 
 @Composable
 internal fun PlaybackEditor(
@@ -174,7 +174,7 @@ internal fun PlaybackEditor(
             Text(stringResource(ChatSessionRes.string.play_speed), style = MaterialTheme.typography.labelMedium)
             SpeedSlider(speed, onSpeed, Modifier.weight(1f).padding(start = 12.dp))
         }
-        if (missing >= 0) TextButton(onClick = { editing = Editing(missing, true) }) {
+        if (missing >= 0) TextButton(onClick = { editing = Editing(missing, true, findReply = true) }) {
             Text(if (blocked >= 0) stringResource(ChatSessionRes.string.blocked_step, blocked + 1)
                 else stringResource(ChatSessionRes.string.pending_step, missing + 1))
         }
@@ -196,7 +196,7 @@ internal fun PlaybackEditor(
             else commit(cards.toMutableList().apply { set(action.index, original.copy(step = step)) })
             close()
         }
-        if (action.open) ChatStepEditor(feed, original?.step, firstSelection, action.index >= cards.lastIndex,
+        if (action.open) ChatStepEditor(feed, original?.step, firstSelection, action.index >= cards.lastIndex, action.findReply,
             ::close, ::save, onAll = {
                 append(feed.items.filter { it.session.messages.isNotEmpty() }.map { PlaybackStep(it.session.sessionID) })
                 close()

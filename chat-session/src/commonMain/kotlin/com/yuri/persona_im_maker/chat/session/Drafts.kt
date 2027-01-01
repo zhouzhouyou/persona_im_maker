@@ -33,7 +33,7 @@ internal class Draft<T : Any>(
         private set
     var status by mutableStateOf(SaveStatus.EMPTY)
         private set
-    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val changes = Channel<Boolean>(Channel.CONFLATED)
 
     suspend fun load() {
         try {
@@ -47,18 +47,26 @@ internal class Draft<T : Any>(
     fun update(next: T) {
         if (next == value) return
         value = next
-        if (status != SaveStatus.UNREADABLE) save()
+        if (status != SaveStatus.UNREADABLE) requestWrite(immediate = false)
     }
 
-    fun save() {
+    fun save() = requestWrite(immediate = true)
+
+    private fun requestWrite(immediate: Boolean) {
         status = SaveStatus.SAVING
-        changes.trySend(Unit)
+        changes.trySend(immediate)
     }
 
     suspend fun writeChanges() {
         for (change in changes) {
-            delay(200)
-            changes.tryReceive()
+            // Wait for a typing pause, but checkpoint sustained edits once a second.
+            // Explicit saves bypass the wait and writes already in progress always finish.
+            if (!change) withTimeoutOrNull(1000) {
+                while (true) {
+                    val immediate = withTimeoutOrNull(200) { changes.receive() } ?: break
+                    if (immediate) break
+                }
+            }
             val snapshot = value
             try {
                 val bytes = withContext(Dispatchers.Default) { encode(snapshot) }

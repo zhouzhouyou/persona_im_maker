@@ -189,6 +189,30 @@ class CreationToolsTest {
     }
 
     @Test
+    fun chatSearchKeepsOriginalRowNumbers() {
+        val chat = ChatSession("a", "Night", listOf(PlainText("hello")), BackgroundParticle.NONE)
+        val feed = Feed("", listOf(FeedItem(chat, sender),
+            FeedItem(chat.copy(sessionID = "b", alias = "Afternoon"), MessageSenderSelf, "周末")))
+        val names = mapOf<MessageSender, String>(sender to "龙司", MessageSenderSelf to "我")
+        assertEquals(listOf(1), feed.matchingChats("noon", names))
+        assertEquals(listOf(1), feed.matchingChats("周末", names))
+        assertEquals(listOf(0), feed.matchingChats("HELLO", names))
+        assertEquals(listOf(0), feed.matchingChats("龙司", names))
+        assertEquals(listOf(0, 1), feed.matchingChats("", names))
+        assertTrue(feed.matchingChats("missing", names).isEmpty())
+    }
+
+    @Test
+    fun pendingReplySkipsExcludedAndAnsweredQuestions() {
+        val question = ReplyOptions(listOf("A", "B"))
+        val messages = listOf(question, question, PlainText("Hello"), question, ReplyOptions(listOf("")))
+        val step = PlaybackStep("a", start = 1, end = 3, replies = mapOf(1 to 0))
+        assertEquals(3, step.pendingReply(messages))
+        assertNull(step.copy(end = 2).pendingReply(messages))
+        assertEquals(4, step.copy(end = null).pendingReply(messages))
+    }
+
+    @Test
     fun legacyPlansBindBeforeReordering() {
         val chat = ChatSession("a", "", listOf(PlainText("Q")), BackgroundParticle.NONE)
         val feed = Feed("", listOf("a", "b").map { FeedItem(chat.copy(sessionID = it), sender) }, script = "打开 1")

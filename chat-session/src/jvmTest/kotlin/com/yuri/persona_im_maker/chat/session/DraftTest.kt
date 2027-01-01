@@ -11,6 +11,25 @@ class DraftTest {
     private val chat = ChatSession("id", "single", listOf(PlainText("hi")), BackgroundParticle.NONE)
 
     @Test
+    fun continuousTypingHasBoundedWritesAndPersistsTheLastEdit() = runBlocking {
+        val saved = mutableListOf<String>()
+        val store = object : DraftStore {
+            override suspend fun read(key: String): ByteArray? = null
+            override suspend fun write(key: String, bytes: ByteArray) { saved += bytes.decodeToString() }
+        }
+        val draft = Draft("test", "", store, { it.decodeToString() }, { it.encodeToByteArray() })
+        val writer = launch { draft.writeChanges() }
+        try {
+            repeat(24) { draft.update(it.toString()); delay(55) }
+            withTimeout(3000) { while (draft.status != SaveStatus.SAVED) delay(10) }
+            assertEquals("23", saved.last())
+            assertTrue(saved.size in 2..3, "Expected a checkpoint and the final edit, got $saved")
+        } finally {
+            writer.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun separateProjectsPersistOnlyTheirLatestEdits() = runBlocking {
         val folder = Files.createTempDirectory("persona-drafts")
         try {

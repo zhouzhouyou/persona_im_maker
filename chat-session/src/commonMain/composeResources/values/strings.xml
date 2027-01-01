@@ -151,6 +151,9 @@
     <string name="message_span">Messages %1$d–%2$d</string>
     <string name="reply_count">Replies %1$d / %2$d</string>
     <string name="after_chat">Return to the list after playback</string>
+    <string name="chat_search">Search chats</string>
+    <string name="clear_search">Clear search</string>
+    <string name="no_chats_found">No matching chats. Try a name or message preview.</string>
     <string name="pending_step">Choose remaining replies for step %1$d</string>
     <string name="steps_import">Import playback order</string>
     <string name="steps_export">Export playback order</string>

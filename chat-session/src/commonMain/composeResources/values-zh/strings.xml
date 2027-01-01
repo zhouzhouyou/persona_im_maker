@@ -150,6 +150,9 @@
     <string name="message_span">第 %1$d 至 %2$d 条消息</string>
     <string name="reply_count">已选回复 %1$d / %2$d</string>
     <string name="after_chat">播完返回列表</string>
+    <string name="chat_search">搜索会话</string>
+    <string name="clear_search">清空搜索</string>
+    <string name="no_chats_found">没有匹配的会话，试试角色名或消息摘要。</string>
     <string name="pending_step">第 %1$d 步还有回复未选，点此选择</string>
     <string name="steps_import">导入播放顺序</string>
     <string name="steps_export">导出播放顺序</string>
