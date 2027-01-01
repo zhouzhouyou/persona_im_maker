@@ -1,5 +1,6 @@
 package com.yuri.persona_im_maker.chat.session
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,10 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 import com.russhwolf.settings.Settings
-import com.yuri.im.schema.ChatSession
+import com.yuri.im.schema.*
+import com.yuri.persona_im_maker.chat.session.feed.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.key.*
 import com.yuri.persona.im.task.state.Cancelled
 import com.yuri.persona.im.task.state.DataOf
 import com.yuri.persona.im.task.state.ErrorOf
@@ -37,6 +41,15 @@ sealed interface ChatSessionNavRoute: NavKey
 
 @Serializable
 data object ChatSessionManage : ChatSessionNavRoute
+
+@Serializable
+private data class EditFeedChat(val index: Int) : ChatSessionNavRoute
+
+@Serializable
+private data object PreviewFeed : ChatSessionNavRoute
+
+@Serializable
+private data class PlayFeedChat(val index: Int) : ChatSessionNavRoute
 
 @Serializable
 data object ChatSessionCreate : ChatSessionNavRoute
@@ -61,12 +74,21 @@ data class ChatSessionDisplay(
 private val config = SavedStateConfiguration {
     serializersModule = SerializersModule {
         polymorphic(NavKey::class) {
+            subclass(EditFeedChat::class, EditFeedChat.serializer())
+            subclass(PreviewFeed::class, PreviewFeed.serializer())
+            subclass(PlayFeedChat::class, PlayFeedChat.serializer())
             subclass(ChatSessionManage::class, ChatSessionManage.serializer())
             subclass(ChatSessionCreate::class, ChatSessionCreate.serializer())
             subclass(ChatSessionEdit::class, ChatSessionEdit.serializer())
             subclass(ChatSessionDisplay::class, ChatSessionDisplay.serializer())
         }
     }
+}
+
+private class FeedWorkspace : androidx.lifecycle.ViewModel() {
+    val feed = mutableStateOf(Feed("", emptyList()))
+    val source = mutableStateOf<ChatSession?>(null)
+    val preview = mutableStateOf<FeedPlayback?>(null)
 }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -76,24 +98,114 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
     var revision by remember { mutableIntStateOf(0) }
 
     val backStack = rememberNavBackStack(config, startDestination)
+    val workspace = viewModel { FeedWorkspace() }
+    var feed by workspace.feed
+    var source by workspace.source
+    val linkedEditor = viewModel(key = "feed-chat") { ChatSessionEditorViewModel(settings, chatSessionRepo) }
+    var preview by workspace.preview
+    LaunchedEffect(backStack.lastOrNull()) {
+        if (backStack.lastOrNull() == ChatSessionManage) preview = null
+        // A restored navigation stack can outlive the in-memory project after process death.
+        while ((backStack.lastOrNull() is PlayFeedChat || backStack.lastOrNull() == PreviewFeed) && preview == null) {
+            backStack.removeLastOrNull()
+        }
+        if ((backStack.lastOrNull() as? EditFeedChat)?.index?.let { it !in feed.items.indices } == true) {
+            backStack.removeLastOrNull()
+        }
+    }
+    val playbackScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    fun openFeed(model: ChatSessionEditorViewModel) {
+        source = model.buildChatSession()
+        if (backStack.lastOrNull() is ChatSessionDisplay) backStack.removeLastOrNull()
+        backStack.add(ChatSessionManage)
+    }
+    fun finishChat(index: Int) {
+        if (backStack.lastOrNull() is ChatSessionDisplay) backStack.removeLastOrNull()
+        val row = feed.items.getOrNull(index)
+        if (row != null) {
+            val updated = linkedEditor.buildChatSession().copy(sessionID = row.session.sessionID)
+            feed = feed.copy(items = feed.items.toMutableList().apply { set(index, row.copy(session = updated)) })
+        }
+        backStack.removeLastOrNull()
+    }
+    fun goBack() {
+        when (val top = backStack.lastOrNull()) {
+            is EditFeedChat -> finishChat(top.index)
+            else -> backStack.removeLastOrNull()
+        }
+    }
     val twoPaneStrategy = rememberTwoPaneSceneStrategy<NavKey>(
         allowTwoPane = (backStack.lastOrNull() as? ChatSessionDisplay)?.layout != PlaybackLayout.FULL_SCREEN
     )
 
     NavDisplay(
         backStack = backStack,
-        onBack = { backStack.removeLastOrNull() },
+        onBack = ::goBack,
         sceneStrategies = listOf(twoPaneStrategy),
         entryProvider = entryProvider {
             entry<ChatSessionManage> {
-                TODO()
+                FeedEditor(feed, source, update = { feed = it },
+                    edit = { index ->
+                        linkedEditor.replaceSession(feed.items[index].session)
+                        backStack.add(EditFeedChat(index))
+                    },
+                    play = {
+                        preview = FeedPlayback(feed)
+                        backStack.add(PreviewFeed)
+                    },
+                    back = ::goBack,
+                )
+            }
+
+            entry<EditFeedChat>(metadata = TwoPaneScene.twoPane()) { route ->
+                ChatSessionEditorView(linkedEditor,
+                    navToPlay = { id, layout, start ->
+                        revision++
+                        backStack.addSessionDisplayRoute(id, layout, start)
+                    },
+                    back = { finishChat(route.index) },
+                )
+            }
+
+            entry<PreviewFeed> {
+                preview?.let { state ->
+                    FeedScene(state, Modifier.fillMaxSize(), open = { index ->
+                        if (backStack.lastOrNull() == PreviewFeed) {
+                            state.open(index, density, playbackScope)
+                            backStack.add(PlayFeedChat(index))
+                        }
+                    }, close = ::goBack)
+                }
+            }
+
+            entry<PlayFeedChat> { route ->
+                preview?.let { state ->
+                    val chat = state.feed.items[route.index].session
+                    val transcript = remember(state, route.index, density, playbackScope) {
+                        state.transcripts.getValue(route.index).forHost(density, playbackScope)
+                    }
+                    SideEffect { state.transcripts[route.index] = transcript }
+                    val pending = transcript.entries.lastOrNull()?.message is ReplyOptions
+                    SideEffect { state.statuses[route.index] = if (pending) FeedStatus.HOLD else FeedStatus.READ }
+                    Box(Modifier.fillMaxSize().onPreviewKeyEvent {
+                        if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+                            goBack()
+                            true
+                        } else false
+                    }) {
+                        ChatSessionView(chat, ::goBack, transcriptState = transcript)
+                    }
+                }
             }
 
             entry<ChatSessionCreate>(
                 metadata = TwoPaneScene.twoPane()
             ) {
+                val editor = viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo) }
                 ChatSessionEditorView(
-                    viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo) },
+                    editor,
+                    openFeed = { openFeed(editor) },
                     navToPlay = { id, layout, start ->
                         revision++
                         backStack.addSessionDisplayRoute(id, layout, start)
@@ -118,8 +230,10 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
                 metadata = TwoPaneScene.twoPane()
             ) {
                 val chatSessionEdit: ChatSessionEdit = it
+                val editor = viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo, chatSessionEdit.sessionID) }
                 ChatSessionEditorView(
-                    viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo, chatSessionEdit.sessionID) },
+                    editor,
+                    openFeed = { openFeed(editor) },
                     navToPlay = { id, layout, start ->
                         revision++
                         backStack.addSessionDisplayRoute(id, layout, start)

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.yuri.im.schema.MessageSender
 import com.yuri.im.schema.MessageSenderSelf
 import com.yuri.im.schema.ReceivedMessageSender
 import com.yuri.im.ui.resource.icon.MyIconPack
@@ -31,17 +32,30 @@ import com.yuri.im.ui.resource.utils.ResourceUtil
  */
 @Composable
 fun Avatar(entry: Entry) {
+  SenderAvatar(
+      entry.message.sender,
+      ResourceUtil.getChatMessageBackgroundColor(entry.message),
+      Modifier.scale(entry.avatarBackgroundScale.value),
+      foregroundScale = { entry.avatarForegroundScale.value },
+  )
+}
+
+@Composable
+fun SenderAvatar(
+    sender: MessageSender,
+    background: Color,
+    modifier: Modifier = Modifier,
+    foregroundScale: () -> Float = { 1f },
+) {
   Box(
-    modifier = Modifier.size(TranscriptSizes.AvatarSize)
-      .scale(entry.avatarBackgroundScale.value)
+    modifier = modifier.size(TranscriptSizes.AvatarSize)
       .drawBehind {
         drawOutline(Outline(avatarBlackBox()), Color.Black)
         drawOutline(Outline(avatarWhiteBox()), Color.White)
-        drawOutline(Outline(avatarColoredBox()), ResourceUtil.getChatMessageBackgroundColor(entry.message))
+        drawOutline(Outline(avatarColoredBox()), background)
       }
       .clip(with(LocalDensity.current) { avatarClipBox() })
   ) {
-      val sender = entry.message.sender
       when (sender) {
           is ReceivedMessageSender, MessageSenderSelf -> {
               Image(
@@ -54,8 +68,8 @@ fun Avatar(entry: Entry) {
                       .padding(top = 4.dp, end = 8.dp)
                       .graphicsLayer {
                           transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 1.15f)
-                          scaleX = entry.avatarForegroundScale.value
-                          scaleY = entry.avatarForegroundScale.value
+                          scaleX = foregroundScale()
+                          scaleY = scaleX
                       }
               )
           }

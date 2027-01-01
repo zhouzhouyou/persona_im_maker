@@ -1,5 +1,7 @@
 package com.yuri.persona_im_maker.chat.session
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.yuri.im.schema.*
@@ -8,13 +10,39 @@ import com.yuri.persona_im_maker.chat.session.editor.hasAllReplies
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
 import com.yuri.persona_im_maker.chat.session.editor.moveEntry
 import com.yuri.persona_im_maker.chat.session.editor.parseScript
+import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
+import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import com.yuri.persona_im_maker.chat.session.play.nextSpeed
 import kotlin.test.*
+import androidx.compose.ui.unit.Density
+import codes.chrishorner.personasns.TranscriptState
+import com.yuri.persona_im_maker.chat.session.editor.localReplies
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 
 class CreationToolsTest {
     private val sender = StandardMessageSender.SENDER_RYUJI
     private val names = mapOf("龙司" to sender, "ryuji" to sender)
+
+    @Test
+    fun searchMatchesPartialNamesAndDeduplicatesAliases() {
+        val aliases = names + ("坂本龙司" to sender)
+        assertEquals(setOf(sender), matchingSenders("龙", aliases))
+        assertEquals(setOf(sender), matchingSenders(" RYU ", aliases))
+        assertTrue(matchingSenders("杏", aliases).isEmpty())
+    }
+
+    @Test
+    fun pickingASpeakerPreservesTheCurrentMessageAndOtherLines() {
+        val script = TextFieldValue("第一行\n我：12:30\n第三行", TextRange(7))
+        val updated = setLineSpeaker(script, "龙司", names)
+        assertEquals("第一行\n龙司:12:30\n第三行", updated.text)
+        assertEquals(TextRange(7), updated.selection)
+        assertEquals("第一行\n我:12:30\n第三行", setLineSpeaker(updated, "我", names).text)
+        assertEquals("龙司:https://example.com", setLineSpeaker(TextFieldValue("https://example.com"), "龙司", names).text)
+    }
 
     @Test
     fun advancingNeverChoosesAnAnswerEvenWithRepeatedPrompts() {
@@ -34,6 +62,36 @@ class CreationToolsTest {
         assertNull(cursor.advance())
         assertEquals(PlainText("A"), cursor.selectOption(0)?.message)
         assertEquals(prompt, cursor.advance()?.message)
+    }
+
+    @Test
+    fun feedRepliesUseMessageOffsetsAcrossRepeatedQuestions() {
+        val prompt = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("", "", listOf(PlainText("Hi"), prompt), BackgroundParticle.NONE)
+        val choices = mapOf(1 to 0, 3 to 1)
+        assertEquals(mapOf(1 to 0), chat.localReplies(0, choices))
+        assertEquals(mapOf(1 to 1), chat.localReplies(2, choices))
+        assertFailsWith<NoSuchElementException> { chat.localReplies(2, mapOf(1 to 0)) }
+    }
+
+    @Test
+    fun restoringPlaybackPreservesChosenTextAndPendingQuestion() {
+        val prompt = ReplyOptions(listOf("A", "B"))
+        val chat = ChatSession("", "", listOf(prompt, prompt, PlainText("end")), BackgroundParticle.NONE)
+        // Disable animation jobs to simulate a disposed host without a frame clock.
+        val old = CoroutineScope(Job()).apply { cancel() }
+        val original = TranscriptState(chat, Density(1f), old)
+        original.advance()
+        original.selectOption(1)
+        original.advance()
+        val host = CoroutineScope(Job()).apply { cancel() }
+        val restored = original.forHost(Density(2f), host)
+        restored.advance()
+        assertEquals(listOf<ChatMessage>(PlainText("B"), prompt), restored.entries.map { it.message })
+        restored.selectOption(0)
+        restored.advance()
+        assertEquals(listOf<ChatMessage>(PlainText("B"), PlainText("A"), PlainText("end")), restored.entries.map { it.message })
+        assertSame(restored, restored.forHost(Density(2f), host))
     }
 
     @Test

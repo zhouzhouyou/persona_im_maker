@@ -26,7 +26,6 @@ import com.yuri.persona_im_maker.chat.session.editor.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import io.github.vinceglb.filekit.dialogs.FileKitType
@@ -45,10 +44,13 @@ import org.jetbrains.compose.resources.stringResource
 fun ChatSessionEditorView(
     model: ChatSessionEditorViewModel,
     navToPlay: (id: String, layout: PlaybackLayout, startIndex: Int) -> Unit,
-    back: () -> Unit
+    back: () -> Unit,
+    openFeed: (() -> Unit)? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val state by model.state.collectAsStateWithLifecycle()
+    // The standalone and linked editors share favorites but have different view models.
+    LaunchedEffect(model) { model.refreshFavoriteSenders() }
     var isManagementMode by remember {
         mutableStateOf(false)
     }
@@ -62,15 +64,8 @@ fun ChatSessionEditorView(
     }
 
     var fileBusy by remember { mutableStateOf(false) }
-    var exportBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var exportFilename by remember { mutableStateOf("") }
-    var extension by remember { mutableStateOf("pim") }
+    val exports = remember { EditorExports() }
     var quick by remember { mutableStateOf(false) }
-    var videoSettings by remember { mutableStateOf<ChatSession?>(null) }
-    var choices by remember(state.entries) { mutableStateOf(emptyMap<Int, Int>()) }
-    var videoSpeed by remember { mutableFloatStateOf(1f) }
-    var pendingVideo by remember { mutableStateOf<MediaRequest?>(null) }
-    var rendering by remember { mutableStateOf<MediaRequest?>(null) }
     fun play(layout: PlaybackLayout, index: Int) {
         if (index !in state.entries.indices) return
         coroutineScope.launch {
@@ -87,8 +82,7 @@ fun ChatSessionEditorView(
                 val session = withContext(Dispatchers.Default) {
                     require(file.size() <= PimSessionFile.MAX_BYTES) { "Session exceeds 100 MB" }
                     val parsed = PimSessionFile.decode(file.readBytes())
-                    val images = parsed.images.mapValues { (id, asset) -> prepareImage(id, asset.bytes) }
-                    parsed.copy(images = images)
+                    parsed.prepareImportedImages()
                 }
                 model.replaceSession(session)
                 model.showFileResult(getString(ChatSessionRes.string.import_session_success))
@@ -98,14 +92,12 @@ fun ChatSessionEditorView(
         }
     }
     val exportSession: () -> Unit = {
-        if (!fileBusy && exportBytes == null) coroutineScope.launch {
+        if (!fileBusy && exports.exportBytes == null) coroutineScope.launch {
             fileBusy = true
             try {
                 val session = model.buildChatSession()
                 val bytes = withContext(Dispatchers.Default) { PimSessionFile.encode(session) }
-                extension = "pim"
-                exportFilename = safeName(session.alias)
-                exportBytes = bytes
+                exports.save(bytes, session.alias, "pim")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.media_failed, e.message ?: "")) }
             finally { fileBusy = false }
@@ -137,7 +129,14 @@ fun ChatSessionEditorView(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(stringResource(ChatSessionRes.string.chat_session_editor))
+                        if (openFeed == null) {
+                            TextButton(onClick = back) { Text(stringResource(ChatSessionRes.string.feed_done)) }
+                        } else {
+                            TextButton(onClick = openFeed, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Icon(MyIconPack.Menu, null, Modifier.size(18.dp))
+                                Text(stringResource(ChatSessionRes.string.feed_editor), maxLines = 1)
+                            }
+                        }
                     },
                     actions = {
                         ChatSessionEditorMenuActions(
@@ -149,8 +148,8 @@ fun ChatSessionEditorView(
                             importSessionFile = { if (!fileBusy) filePicker.launch() },
                             exportSessionFile = exportSession,
                             onPlay = { play(it, 0) },
-                            onPng = { rendering = MediaRequest(model.buildChatSession(), false, 1f) },
-                            onVideo = { videoSettings = model.buildChatSession() },
+                            onPng = { exports.rendering = MediaRequest(model.buildChatSession(), false, 1f) },
+                            onVideo = { exports.video(model.buildChatSession()) },
                             saveEnabled = state.entries.isNotEmpty(),
                         )
                     }
@@ -215,93 +214,9 @@ fun ChatSessionEditorView(
             entriesLazyListState.scrollToItem(last)
         }
     }
-    videoSettings?.let { session ->
-        VideoSettings(
-            session, videoSpeed, choices,
-            onSpeed = { videoSpeed = it },
-            onChoice = { index, option -> choices = choices + (index to option) },
-            dismiss = { videoSettings = null },
-            render = {
-                videoSettings = null
-                extension = "mov"
-                exportFilename = safeName(it.session.alias)
-                pendingVideo = it
-            },
-        )
-    }
-    rendering?.let { request ->
-        MediaExport(request, cancel = { rendering = null }, failed = {
-            rendering = null
-            model.showFileResult(it)
-        }, videoSaved = {
-            rendering = null
-            coroutineScope.launch { model.showFileResult(getString(ChatSessionRes.string.media_saved)) }
-        }) {
-            rendering = null
-            extension = "png"
-            exportFilename = safeName(request.session.alias)
-            exportBytes = it
-        }
-    }
+    exports.Dialogs(model::showFileResult)
 
-    if (exportBytes != null || pendingVideo != null) {
-        val bytes = exportBytes
-        val video = pendingVideo
-        fun dismissSave() {
-            exportBytes = null
-            pendingVideo = null
-        }
-        val name = exportFilename.trim().removeSuffix(".$extension").trim()
-        val validName = name.isNotEmpty() && name.length <= 80 && name.none { it < ' ' || it in "\\/:*?\"<>|" }
-        AlertDialog(
-            onDismissRequest = ::dismissSave,
-            title = { Text(stringResource(ChatSessionRes.string.media_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = exportFilename,
-                        onValueChange = { exportFilename = it },
-                        label = { Text(stringResource(ChatSessionRes.string.export_file_name)) },
-                        suffix = { Text(".$extension") },
-                        singleLine = true,
-                        isError = !validName,
-                    )
-                    Text(stringResource(when {
-                        !sessionSaveUsesDownload() -> ChatSessionRes.string.export_save_notice
-                        video != null -> ChatSessionRes.string.video_download_notice
-                        else -> ChatSessionRes.string.export_download_notice
-                    }))
-                }
-            },
-            dismissButton = { TextButton(onClick = ::dismissSave) { Text(stringResource(ChatSessionRes.string.export_cancel)) } },
-            confirmButton = {
-                TextButton(enabled = validName, onClick = {
-                    dismissSave()
-                    fileBusy = true
-                    // Invoke the browser picker in this click's user-activation scope.
-                    coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        try {
-                            if (video != null) {
-                                val destination = pickMovieDestination(name)
-                                if (destination != null) rendering = video.copy(destination = destination)
-                            } else if (saveSessionFile(checkNotNull(bytes), name, extension)) {
-                                model.showFileResult(getString(ChatSessionRes.string.media_saved))
-                            }
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { model.showFileResult(getString(ChatSessionRes.string.media_failed, e.message ?: "")) }
-                        finally { fileBusy = false }
-                    }
-                }) { Text(stringResource(if (sessionSaveUsesDownload()) ChatSessionRes.string.export_download_confirm else ChatSessionRes.string.export_save_confirm)) }
-            },
-        )
-    }
-
-    if (fileBusy) AlertDialog(
-        onDismissRequest = {},
-        confirmButton = {},
-        title = { Text(stringResource(ChatSessionRes.string.session_file_processing)) },
-        text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
-    )
+    if (fileBusy) FileProgress()
 
 }
 
@@ -451,7 +366,7 @@ sealed interface MoreMenuAction {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
+internal fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
@@ -486,10 +401,15 @@ private fun MoreMenuActions(menuActionList: List<MoreMenuAction>) {
     }
 }
 
-private val allSenders = buildList {
+internal val allSenders = buildList {
     add(MessageSenderSelf)
     addAll(StandardMessageSender.entries.filterNot { it == StandardMessageSender.SENDER_UNKNOWN })
     addAll(BuildInCustomMessageSender.entries.filterNot { it == BuildInCustomMessageSender.CUSTOM_SENDER_UNKNOWN })
 }
 
-private fun safeName(alias: String) = alias.map { if (it < ' ' || it in "\\/:*?\"<>|") '_' else it }.joinToString("").trim().take(80).ifBlank { "persona-chat" }
+internal fun safeName(alias: String) = alias.map { if (it < ' ' || it in "\\/:*?\"<>|") '_' else it }.joinToString("").trim().take(80).ifBlank { "persona-chat" }
+
+internal suspend fun ChatSession.prepareImportedImages(): ChatSession {
+    require(messages.none { it.sender is com.yuri.im.schema.CustomMessageSender }) { "Unsupported custom avatar" }
+    return copy(images = images.mapValues { (id, asset) -> prepareImage(id, asset.bytes) })
+}

@@ -42,10 +42,18 @@ internal object StoredZip {
         return crc.inv()
     }
     private val imagePath = Regex("images/[A-Za-z0-9_-]{1,80}\\.(png|jpg)")
-    private fun validPath(name: String) = name == "session.json" || imagePath.matches(name)
+    private val sessionPath = Regex("sessions/[0-9]+[.]pim")
 
-    fun encode(entries: Map<String, ByteArray>): ByteArray {
-        require(entries.size <= PimSessionFile.MAX_IMAGES + 1 && entries.keys.all(::validPath)) { "Invalid ZIP entries" }
+    private fun validPath(name: String, feed: Boolean) = if (feed) {
+        name == "feed.json" || sessionPath.matches(name)
+    } else {
+        name == "session.json" || imagePath.matches(name)
+    }
+
+    private fun entryLimit(feed: Boolean) = if (feed) 65534 else PimSessionFile.MAX_IMAGES + 1
+
+    fun encode(entries: Map<String, ByteArray>, feed: Boolean = false): ByteArray {
+        require(entries.size <= entryLimit(feed) && entries.keys.all { validPath(it, feed) }) { "Invalid ZIP entries" }
         val total = 22L + entries.entries.sumOf { (name, bytes) -> 76L + name.encodeToByteArray().size * 2L + bytes.size }
         require(total <= PimSessionFile.MAX_BYTES) { "Session exceeds 100 MB" }
         val output = ByteArray(total.toInt())
@@ -74,7 +82,7 @@ internal object StoredZip {
         return output
     }
 
-    fun decode(bytes: ByteArray): Map<String, ByteArray> {
+    fun decode(bytes: ByteArray, feed: Boolean = false): Map<String, ByteArray> {
         require(bytes.size in 22..PimSessionFile.MAX_BYTES) { "Invalid ZIP size (maximum 100 MB)" }
         fun bounds(position: Int, size: Int) { require(position >= 0 && size >= 0 && position.toLong() + size <= bytes.size) { "Truncated ZIP" } }
         fun short(p: Int): Int { bounds(p, 2); return (bytes[p].toInt() and 255) or ((bytes[p + 1].toInt() and 255) shl 8) }
@@ -83,7 +91,7 @@ internal object StoredZip {
             ?: throw IllegalArgumentException("Missing ZIP directory")
         require(short(end + 4) == 0 && short(end + 6) == 0) { "Multi-volume ZIP is unsupported" }
         val count = short(end + 10)
-        require(count in 1..PimSessionFile.MAX_IMAGES + 1 && short(end + 8) == count) { "Too many ZIP entries" }
+        require(count in 1..entryLimit(feed) && short(end + 8) == count) { "Too many ZIP entries" }
         val centralSize = int(end + 12)
         val centralOffset = int(end + 16)
         require(centralOffset >= 0 && centralSize >= 0 && centralOffset.toLong() + centralSize == end.toLong()) { "Invalid ZIP directory" }
@@ -108,7 +116,7 @@ internal object StoredZip {
             bounds(position + 46, nameSize + extraSize + commentSize)
             val nameBytes = bytes.copyOfRange(position + 46, position + 46 + nameSize)
             val name = nameBytes.decodeToString(throwOnInvalidSequence = true)
-            require(validPath(name) && name !in entries) { "Invalid or duplicate ZIP path" }
+            require(validPath(name, feed) && name !in entries) { "Invalid or duplicate ZIP path" }
             val offset = int(position + 42)
             require(offset == localEnd) { "Overlapping or hidden ZIP entries" }
             bounds(offset, 30)
@@ -118,8 +126,8 @@ internal object StoredZip {
             val dataStart = offset.toLong() + 30 + nameSize + short(offset + 28)
             val dataEnd = dataStart + size
             require(dataEnd <= centralOffset && dataStart <= centralOffset) { "Invalid ZIP entry bounds" }
-            if (name == "session.json") require(size <= 1024 * 1024) { "Manifest is too large" }
-            else require(size <= com.yuri.im.schema.ImageAsset.MAX_BYTES) { "Image is too large" }
+            if (name == "session.json" || name == "feed.json") require(size <= 1024 * 1024) { "Manifest is too large" }
+            else if (!feed) require(size <= com.yuri.im.schema.ImageAsset.MAX_BYTES) { "Image is too large" }
             val data = bytes.copyOfRange(dataStart.toInt(), dataEnd.toInt())
             require(crc(data) == checksum) { "ZIP checksum mismatch" }
             entries[name] = data

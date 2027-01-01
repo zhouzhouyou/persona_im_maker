@@ -155,12 +155,11 @@ class ChatSessionEditorViewModel(
     reducer
 ) {
     override suspend fun initialDataLoad() {
-        initFavoriteSenders()
         initChatSession()
     }
 
     @OptIn(ExperimentalSerializationApi::class, ExperimentalSettingsApi::class)
-    private suspend fun initFavoriteSenders() {
+    internal fun refreshFavoriteSenders() {
         val favoriteSendersJsonString = settings.getStringOrNull(key = FAVORITE_SENDERS_KEY)
 
         val favoriteSenders = when (favoriteSendersJsonString) {

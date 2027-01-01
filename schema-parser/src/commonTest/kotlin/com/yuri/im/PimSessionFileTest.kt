@@ -1,6 +1,7 @@
 package com.yuri.im
 
 import com.yuri.im.json.PimSessionFile
+import com.yuri.im.json.PimListFile
 import com.yuri.im.json.StoredZip
 import com.yuri.im.schema.*
 import kotlin.test.*
@@ -14,6 +15,21 @@ class PimSessionFileTest {
         ImageMessage(MessageSenderSelf, image.id),
         PlainText("Next text"),
     ), BackgroundParticle.SAKURA, mapOf(image.id to image))
+
+    @Test fun feedKeepsOrderedSelfContainedSessionsAndRejectsMissingFiles() {
+        val row = FeedItem(session(), StandardMessageSender.SENDER_ANN, "周末", 2, 29, Weekday.Th, FeedStatus.HOLD)
+        val feed = Feed("旅行", listOf(row, row.copy(sender = MessageSenderSelf, status = FeedStatus.READ)), BackgroundParticle.SNOWFLAKE)
+        val bytes = PimListFile.encode(feed)
+        assertEquals(feed, PimListFile.decode(bytes))
+        val entries = StoredZip.decode(bytes, feed = true)
+        assertEquals(session(), PimSessionFile.decode(entries.getValue("sessions/1.pim")))
+        assertFailsWith<IllegalArgumentException> { PimSessionFile.decode(bytes) }
+        assertFailsWith<IllegalArgumentException> { PimListFile.decode(PimSessionFile.encode(session())) }
+        assertFailsWith<IllegalArgumentException> {
+            PimListFile.decode(StoredZip.encode(entries - "sessions/0.pim", feed = true))
+        }
+        assertFailsWith<IllegalArgumentException> { row.copy(day = 30) }
+    }
 
     @Test fun mixedSessionRoundTripsBinaryResourceOnce() {
         val original = session()

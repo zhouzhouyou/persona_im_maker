@@ -17,11 +17,70 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.yuri.im.schema.*
 import com.yuri.im.ui.resource.utils.ResourceUtil
 import com.yuri.persona_im_maker.chat.session.editor.*
+import com.yuri.persona_im_maker.chat.session.feed.exportSession
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.*
 
 class MediaExportTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun feedExportsListAndVisitsChatsWithSeparateReplyChoices() = runComposeUiTest {
+        val senders = StandardMessageSender.entries.drop(1).take(9)
+        val feed = Feed("Feed", senders.mapIndexed { index, sender ->
+            val text = listOf("今晚去车站碰头吧！", "下午一起去图书馆吗？", "今天的委托完成了。", "Ready?", "明天见", "OK")[index % 6]
+            val messages = listOf(ReceiveMessage(sender, content = text), ReplyOptions(listOf("Yes", "No")))
+            FeedItem(ChatSession("test$index", text, messages, BackgroundParticle.NONE),
+                sender, text, month = if (index == 2) 12 else 3, day = if (index == 3) 4 else 19,
+                weekday = Weekday.entries[(6 + index) % 7], status = FeedStatus.entries[index % 3])
+        })
+        val request = mutableStateOf<MediaRequest?>(null)
+        var error: String? = null
+        var done = false
+        val png = File("build/feed.png")
+        mainClock.autoAdvance = false
+        setContent {
+            request.value?.let {
+                MediaExport(it, {}, { error = it }, { done = true }, { png.writeBytes(it); done = true })
+            }
+        }
+        fun render(value: MediaRequest) {
+            done = false
+            request.value = value
+            waitUntil(timeoutMillis = 30000) {
+                mainClock.advanceTimeByFrame()
+                Thread.sleep(2)
+                done || error != null
+            }
+            assertNull(error)
+        }
+        render(MediaRequest(feed.exportSession(false), false, 1f, feed = feed))
+        val image = ImageIO.read(png)
+        assertEquals(720, image.width)
+        assertEquals(1280, image.height)
+        val roleColor = ResourceUtil.getSenderBackgroundColor(senders.first()).toArgb()
+        assertTrue(image.getRGB(0, 120, 240, 200, null, 0, 240).count { it == roleColor } > 100)
+        // Sample the rendered silhouette just inside the top and bottom of each 65dp plate.
+        // A bevel at the top-right or a bent diagonal moves the midpoint off the straight line.
+        for (top in listOf(158, 332)) {
+            fun edge(y: Int) = (image.width - 1 downTo 320).first { x ->
+                image.getRGB(x, y) == java.awt.Color.BLACK.rgb
+            }
+            val upper = edge(top + 2)
+            val middle = edge(top + 64)
+            val lower = edge(top + 126)
+            assertTrue(upper > middle && middle > lower)
+            assertTrue(kotlin.math.abs(upper + lower - 2 * middle) <= 2)
+        }
+        for (full in listOf(false, true)) {
+            val rows = if (full) feed.copy(items = feed.items.take(2)) else feed
+            val movie = File("build/feed-$full.mov")
+            render(MediaRequest(rows.exportSession(full), true, 2f, if (full) mapOf(1 to 1, 3 to 0) else emptyMap(),
+                desktopMovieDestination(movie), rows, full))
+            assertEquals("ftyp", movie.inputStream().use { it.readNBytes(8) }.decodeToString(4, 8))
+        }
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun playerAndExportMatchWithinAntialiasingTolerance() = runDesktopComposeUiTest(720, 1280) {

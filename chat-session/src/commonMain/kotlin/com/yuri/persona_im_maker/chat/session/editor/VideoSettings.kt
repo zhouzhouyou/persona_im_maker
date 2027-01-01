@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yuri.im.schema.ChatSession
+import com.yuri.im.schema.Feed
+import com.yuri.persona_im_maker.chat.session.feed.previewText
 import com.yuri.im.schema.ReplyOptions
 import com.yuri.persona_im_maker.chat.session.*
 import com.yuri.persona_im_maker.chat.session.play.nextSpeed
@@ -35,12 +37,17 @@ internal fun VideoSettings(
     onChoice: (Int, Int) -> Unit,
     dismiss: () -> Unit,
     render: (MediaRequest) -> Unit,
+    feed: Feed? = null,
+    includeChats: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
     val download = remember { needsMovieDownload() }
     val prompts = remember(session) { session.messages.indices.filter { session.messages[it] is ReplyOptions } }
+    val chatStarts = remember(feed) {
+        feed?.items?.runningFold(0) { start, item -> start + item.session.messages.size }.orEmpty()
+    }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(ChatSessionRes.string.export_mov)) },
@@ -51,6 +58,9 @@ internal fun VideoSettings(
                         Text(stringResource(ChatSessionRes.string.movie_download_notice), color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(8.dp))
                     }
+                    if (feed != null) Text(stringResource(
+                        if (includeChats) ChatSessionRes.string.feed_movie_hint else ChatSessionRes.string.feed_list_hint
+                    ))
                     Text(stringResource(ChatSessionRes.string.video_hint))
                     OutlinedButton(enabled = !loading, onClick = { onSpeed(nextSpeed(speed)) }) { Text("${speed}×") }
                     if (prompts.isNotEmpty()) {
@@ -60,8 +70,14 @@ internal fun VideoSettings(
                 items(prompts) { index ->
                     val options = (session.messages[index] as ReplyOptions).options
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Text(stringResource(ChatSessionRes.string.video_reply, index + 1), style = MaterialTheme.typography.labelLarge)
-                    session.messages.getOrNull(index - 1)?.text?.let {
+                    val row = chatStarts.indexOfLast { it <= index }
+                    val start = chatStarts.getOrNull(row) ?: 0
+                    if (feed != null && row >= 0) {
+                        Text(stringResource(ChatSessionRes.string.feed_prompt, row + 1, feed.items[row].previewText()),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(stringResource(ChatSessionRes.string.video_reply, index - start + 1), style = MaterialTheme.typography.labelLarge)
+                    if (index > start) session.messages[index - 1].text?.let {
                         Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Column(Modifier.selectableGroup()) {
