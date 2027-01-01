@@ -76,11 +76,20 @@ class TranscriptState(
     private val coroutineScope: CoroutineScope,
 ) {
 
-    private val messagesState = MessagesState(chatSession)
+    private var messagesState = MessagesState(chatSession)
 
     private val visible = mutableStateListOf<Entry>()
     private var lastBubble: EntryState? = null
     val entries: List<Entry> get() = visible.toList()
+
+    /** Recreate the visible bubbles without replaying animations from a disposed composition. */
+    fun forHost(density: Density, scope: CoroutineScope): TranscriptState {
+        if (scope === coroutineScope && density == this.density) return this
+        val restored = TranscriptState(chatSession, density, scope)
+        restored.messagesState = messagesState
+        restored.visible.addAll(restored.settledEntries(entries.map { it.message }))
+        return restored
+    }
 
     fun selectOption(index: Int) {
         messagesState.selectOption(index)?.let(::show)
@@ -110,14 +119,16 @@ class TranscriptState(
     }
 
     /** Resolve the same line geometry as playback, without launching entrance animations. */
-    fun settledEntries(): List<Entry> {
+    fun settledEntries(): List<Entry> = settledEntries(chatSession.messages)
+
+    private fun settledEntries(messages: List<ChatMessage>): List<Entry> {
         val complete = mutableStateOf(1f)
-        return chatSession.messages.mapIndexed { index, message ->
+        return messages.mapIndexed { index, message ->
             val line = initialLine(message)
             Entry(
                 message = message,
                 image = (message as? ImageMessage)?.let { chatSession.images.getValue(it.imageId) },
-                lineCoordinates = if (index == chatSession.messages.lastIndex) line else shiftedLine(index, message, line),
+                lineCoordinates = if (index == messages.lastIndex) line else shiftedLine(index, message, line),
                 emotionMarker = message.emotionMarker,
                 lineProgress = complete,
                 avatarBackgroundScale = complete,

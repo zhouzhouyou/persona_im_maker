@@ -17,14 +17,11 @@ internal class EditorExports {
     var exportBytes by mutableStateOf<ByteArray?>(null)
     private var exportFilename by mutableStateOf("")
     private var extension by mutableStateOf("pim")
-    private var videoSettings by mutableStateOf<ChatSession?>(null)
-    private var choices by mutableStateOf(emptyMap<Int, Int>())
+    private var videoSettings by mutableStateOf<MediaRequest?>(null)
     private var videoSpeed by mutableFloatStateOf(1f)
     private var pendingVideo by mutableStateOf<MediaRequest?>(null)
     var rendering by mutableStateOf<MediaRequest?>(null)
     private var fileBusy by mutableStateOf(false)
-    private var feed: Feed? = null
-    private var includeChats = false
 
     fun save(bytes: ByteArray, name: String, type: String) {
         extension = type
@@ -33,22 +30,17 @@ internal class EditorExports {
     }
 
     fun video(session: ChatSession, list: Feed? = null, full: Boolean = false) {
-        if (session != previousSession || list != feed) choices = emptyMap()
-        previousSession = session
-        feed = list
-        includeChats = full
-        videoSettings = session
+        videoSettings = MediaRequest(session, true, videoSpeed, feed = list, includeChats = full)
     }
-
-    private var previousSession: ChatSession? = null
 
     @Composable
     fun Dialogs(notify: (String) -> Unit) {
         val coroutineScope = rememberCoroutineScope()
-        videoSettings?.let { session ->
+        videoSettings?.let { settings ->
+            var choices by remember(settings) { mutableStateOf(emptyMap<Int, Int>()) }
             VideoSettings(
-                session, videoSpeed, choices,
-                feed = feed, includeChats = includeChats,
+                settings.session, videoSpeed, choices,
+                feed = settings.feed, includeChats = settings.includeChats,
                 onSpeed = { videoSpeed = it },
                 onChoice = { index, option -> choices = choices + (index to option) },
                 dismiss = { videoSettings = null },
@@ -56,7 +48,7 @@ internal class EditorExports {
                     videoSettings = null
                     extension = "mov"
                     exportFilename = safeName(it.session.alias)
-                    pendingVideo = it.copy(feed = feed, includeChats = includeChats)
+                    pendingVideo = it.copy(feed = settings.feed, includeChats = settings.includeChats)
                 },
             )
         }

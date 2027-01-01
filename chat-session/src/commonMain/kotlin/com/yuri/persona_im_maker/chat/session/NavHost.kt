@@ -182,7 +182,10 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
             entry<PlayFeedChat> { route ->
                 preview?.let { state ->
                     val chat = state.feed.items[route.index].session
-                    val transcript = state.transcripts.getValue(route.index)
+                    val transcript = remember(state, route.index, density, playbackScope) {
+                        state.transcripts.getValue(route.index).forHost(density, playbackScope)
+                    }
+                    SideEffect { state.transcripts[route.index] = transcript }
                     val pending = transcript.entries.lastOrNull()?.message is ReplyOptions
                     SideEffect { state.statuses[route.index] = if (pending) FeedStatus.HOLD else FeedStatus.READ }
                     Box(Modifier.fillMaxSize().onPreviewKeyEvent {

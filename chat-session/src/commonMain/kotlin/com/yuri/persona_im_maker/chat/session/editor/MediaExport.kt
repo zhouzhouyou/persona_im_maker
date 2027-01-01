@@ -202,6 +202,12 @@ private data class RecordedChat(
     val choices: Map<Int, Int>,
 )
 
+internal fun ChatSession.localReplies(offset: Int, choices: Map<Int, Int>): Map<Int, Int> = buildMap {
+    messages.forEachIndexed { position, message ->
+        if (message is ReplyOptions) put(position, choices.getValue(offset + position))
+    }
+}
+
 /** The settings dialog numbers prompts across the feed. Each player uses local message indices. */
 private suspend fun recordFeed(
     request: MediaRequest,
@@ -237,11 +243,7 @@ private suspend fun recordFeed(
         showList((1100 / request.speed).toInt() + if (index == 0) 450 else 0)
         val chat = item.session
         if (request.includeChats && chat.messages.isNotEmpty()) {
-            val answers = buildMap {
-                chat.messages.forEachIndexed { position, message ->
-                    if (message is ReplyOptions) put(position, request.replyChoices.getValue(offset + position))
-                }
-            }
+            val answers = chat.localReplies(offset, request.replyChoices)
             playback.statuses[index] = FeedStatus.READ
             coroutineScope {
                 display(RecordedChat(chat, TranscriptState(chat, exportDensity, this), answers))

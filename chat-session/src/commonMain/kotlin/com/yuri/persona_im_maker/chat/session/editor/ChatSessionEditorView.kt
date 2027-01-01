@@ -49,6 +49,8 @@ fun ChatSessionEditorView(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val state by model.state.collectAsStateWithLifecycle()
+    // The standalone and linked editors share favorites but have different view models.
+    LaunchedEffect(model) { model.refreshFavoriteSenders() }
     var isManagementMode by remember {
         mutableStateOf(false)
     }
