@@ -1,21 +1,33 @@
 package com.yuri.persona_im_maker
 
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.tooling.preview.Preview
 import com.russhwolf.settings.Settings
 import com.yuri.im.schema.*
-import com.yuri.persona_im_maker.chat.session.ChatSessionEdit
 import com.yuri.persona_im_maker.chat.session.ChatSessionNavHost
-import com.yuri.persona_im_maker.chat.session.TemporaryMemoryCache
-import kotlinx.coroutines.launch
-import androidx.compose.ui.tooling.preview.Preview
+
+private val editorColors = lightColorScheme(
+    primary = Color(0xFFBB1606),
+    primaryContainer = Color(0xFFFFDAD4),
+    onPrimaryContainer = Color(0xFF690700),
+    secondary = Color(0xFF242424),
+    secondaryContainer = Color(0xFF242424),
+    onSecondaryContainer = Color.White,
+    background = Color.White,
+    surface = Color.White,
+    onSurface = Color(0xFF151515),
+    onSurfaceVariant = Color(0xFF474747),
+    surfaceVariant = Color(0xFFECECEC),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F7F7),
+    surfaceContainer = Color(0xFFF4F4F4),
+    surfaceContainerHigh = Color(0xFFF1F1F1),
+    surfaceContainerHighest = Color(0xFFEDEDED),
+)
 
 class AppWrapper() {
     @Composable
@@ -27,38 +39,7 @@ class AppWrapper() {
 @Composable
 @Preview
 fun App() {
-    val cs = rememberCoroutineScope()
-    var loading by remember {
-        mutableStateOf(true)
-    }
-
-    val settings = Settings()
-
-    LaunchedEffect(Unit) {
-        cs.launch {
-            TemporaryMemoryCache.add(
-                ChatSession(
-                    sessionID = "1",
-                    alias = "",
-                    messages = messages2,
-                    backgroundParticle = BackgroundParticle.SNOWFLAKE
-                )
-            )
-            loading = false
-        }
-    }
-
-    MaterialTheme {
-        when (loading) {
-            true -> LoadingScreen()
-            false -> ChatSessionNavHost(settings = settings, startDestination = ChatSessionEdit(sessionID = "1"))
-        }
-    }
+    val settings = remember { Settings() }
+    val sample = remember { ChatSession("1", "", messages2, BackgroundParticle.SNOWFLAKE) }
+    MaterialTheme(colorScheme = editorColors) { ChatSessionNavHost(settings, sample) }
 }
-
-@Composable
-private fun LoadingScreen() {
-    CircularProgressIndicator()
-}
-
-

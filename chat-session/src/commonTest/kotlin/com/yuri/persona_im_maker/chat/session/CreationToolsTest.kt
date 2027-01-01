@@ -14,6 +14,7 @@ import com.yuri.persona_im_maker.chat.session.editor.matchingSenders
 import com.yuri.persona_im_maker.chat.session.editor.setLineSpeaker
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import com.yuri.persona_im_maker.chat.session.play.nextSpeed
+import com.yuri.persona_im_maker.chat.session.editor.defaultSpeaker
 import kotlin.test.*
 import androidx.compose.ui.unit.Density
 import codes.chrishorner.personasns.TranscriptState
@@ -92,6 +93,15 @@ class CreationToolsTest {
         restored.advance()
         assertEquals(listOf<ChatMessage>(PlainText("B"), PlainText("A"), PlainText("end")), restored.entries.map { it.message })
         assertSame(restored, restored.forHost(Density(2f), host))
+    }
+
+    @Test
+    fun linkedPortraitSetsDefaultSpeakerExceptForGroupChats() {
+        assertEquals(MessageSenderSelf, defaultSpeaker(null))
+        assertEquals(MessageSenderSelf, defaultSpeaker(StandardMessageSender.SENDER_PHANTOM_THIEVES))
+        val other = StandardMessageSender.SENDER_ANN
+        val script = parseScript("hi\n我:ok\n龙司:yes", names, defaultSpeaker(other))
+        assertEquals(listOf(other, MessageSenderSelf, sender), script.messages.map { it.sender })
     }
 
     @Test

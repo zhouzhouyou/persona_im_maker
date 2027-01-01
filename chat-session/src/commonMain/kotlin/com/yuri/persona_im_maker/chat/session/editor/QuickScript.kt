@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal data class ScriptResult(val messages: List<ChatMessage>, val errorLine: Int? = null)
 
-internal fun parseScript(text: String, names: Map<String, MessageSender>): ScriptResult {
+internal fun parseScript(text: String, names: Map<String, MessageSender>, default: MessageSender = MessageSenderSelf): ScriptResult {
     val messages = mutableListOf<ChatMessage>()
     text.lineSequence().forEachIndexed { index, raw ->
         val line = raw.trim()
@@ -36,7 +36,8 @@ internal fun parseScript(text: String, names: Map<String, MessageSender>): Scrip
         }
         val name = line.take(split.coerceAtLeast(0)).trim().lowercase()
         val sender = when {
-            split < 0 || name in listOf("我", "自己", "me") -> MessageSenderSelf
+            split < 0 -> default
+            name in listOf("我", "自己", "me") -> MessageSenderSelf
             else -> names[name] ?: return ScriptResult(emptyList(), index + 1)
         }
         val content = line.substring(split + 1).trim()
@@ -65,16 +66,16 @@ internal fun setLineSpeaker(input: TextFieldValue, name: String, names: Map<Stri
 }
 
 @Composable
-internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, append: (List<ChatMessage>) -> Unit) {
+internal fun QuickScript(speaker: MessageSender, senders: List<MessageSender>, dismiss: () -> Unit, append: (List<ChatMessage>) -> Unit) {
     var input by remember { mutableStateOf(TextFieldValue()) }
     val (labels, names) = senderDirectory(senders)
-    val result = remember(input.text, names) { parseScript(input.text, names) }
+    val result = remember(input.text, names, speaker) { parseScript(input.text, names, speaker) }
     val focus = remember { FocusRequester() }
     var picking by remember { mutableStateOf(false) }
     var shortcuts by remember { mutableStateOf(labels.keys.take(3)) }
     fun choose(sender: MessageSender) {
         input = setLineSpeaker(input, labels.getValue(sender), names)
-        if (sender !in shortcuts) shortcuts = listOf(MessageSenderSelf, sender, shortcuts[1])
+        if (sender !in shortcuts) shortcuts = (listOf(speaker, MessageSenderSelf, sender) + shortcuts).distinct().take(3)
         if (picking) picking = false else focus.requestFocus()
     }
 
@@ -83,7 +84,8 @@ internal fun QuickScript(senders: List<MessageSender>, dismiss: () -> Unit, appe
         title = { Text(stringResource(ChatSessionRes.string.script_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(ChatSessionRes.string.script_hint))
+                Text(if (speaker == MessageSenderSelf) stringResource(ChatSessionRes.string.script_hint)
+                    else stringResource(ChatSessionRes.string.script_preferred, labels.getValue(speaker)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     shortcuts.forEach { sender ->
                         SenderDisplay(sender, Modifier.weight(1f).clickable { choose(sender) }, PaddingValues(2.dp))

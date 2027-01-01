@@ -1,0 +1,101 @@
+package com.yuri.persona_im_maker.chat.session
+
+import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yuri.im.json.PimListFile
+import com.yuri.im.json.PimSessionFile
+import com.yuri.im.schema.*
+import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+
+internal interface DraftStore {
+    suspend fun read(key: String): ByteArray?
+    suspend fun write(key: String, bytes: ByteArray)
+}
+
+@Composable
+internal expect fun rememberDraftStore(): DraftStore
+
+internal enum class SaveStatus { EMPTY, SAVING, SAVED, FAILED, UNREADABLE }
+
+/** One writer per project. Coalesce rapid edits without interrupting a write in progress. */
+internal class Draft<T : Any>(
+    private val key: String,
+    initial: T,
+    private val store: DraftStore,
+    private val decode: (ByteArray) -> T,
+    private val encode: (T) -> ByteArray,
+) {
+    var value by mutableStateOf(initial)
+        private set
+    var status by mutableStateOf(SaveStatus.EMPTY)
+        private set
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+
+    suspend fun load() {
+        try {
+            val bytes = store.read(key) ?: return
+            value = withContext(Dispatchers.Default) { decode(bytes) }
+            status = SaveStatus.SAVED
+        } catch (e: CancellationException) { throw e }
+        catch (_: Throwable) { status = SaveStatus.UNREADABLE }
+    }
+
+    fun update(next: T) {
+        if (next == value) return
+        value = next
+        if (status != SaveStatus.UNREADABLE) save()
+    }
+
+    fun save() {
+        status = SaveStatus.SAVING
+        changes.trySend(Unit)
+    }
+
+    suspend fun writeChanges() {
+        for (change in changes) {
+            delay(200)
+            changes.tryReceive()
+            val snapshot = value
+            try {
+                val bytes = withContext(Dispatchers.Default) { encode(snapshot) }
+                store.write(key, bytes)
+                if (snapshot === value) status = SaveStatus.SAVED
+            } catch (e: CancellationException) { throw e }
+            catch (_: Throwable) { if (snapshot === value) status = SaveStatus.FAILED }
+        }
+    }
+}
+
+internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
+    val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
+    val list = Draft("feed.piml", Feed("", emptyList()), store, PimListFile::decode, PimListFile::encode)
+    var ready by mutableStateOf(false)
+        private set
+    var preview by mutableStateOf<FeedPlayback?>(null)
+    var linkedId: String? = null
+
+    init {
+        viewModelScope.launch {
+            coroutineScope {
+                launch { single.load() }
+                launch { list.load() }
+            }
+            ready = true
+            launch { single.writeChanges() }
+            launch { list.writeChanges() }
+        }
+    }
+
+    fun updateLinked(chat: ChatSession) {
+        val feed = list.value
+        val index = feed.items.indexOfFirst { it.session.sessionID == linkedId }
+        if (index < 0) return
+        val row = feed.items[index]
+        list.update(feed.copy(items = feed.items.toMutableList().apply {
+            set(index, row.copy(session = chat.copy(sessionID = row.session.sessionID)))
+        }))
+    }
+}

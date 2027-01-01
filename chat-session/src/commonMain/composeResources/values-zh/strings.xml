@@ -117,4 +117,20 @@
     <string name="feed_replace">替换</string>
     <string name="feed_movie_hint">按列表顺序依次打开对话，播放完毕后返回列表。</string>
     <string name="feed_list_hint">依次高亮列表中的会话。</string>
+    <string name="home_title">选择模式</string>
+    <string name="home_feed">列表模式</string>
+    <string name="home_single">单个会话</string>
+    <string name="home_sessions">%1$d 个会话</string>
+    <string name="home_messages">%1$d 条消息</string>
+    <string name="home_hint">两种模式分别自动保存在本机</string>
+    <string name="home_back">首页</string>
+    <string name="draft_save">本地保存</string>
+    <string name="draft_saving">保存中</string>
+    <string name="draft_saved">已保存</string>
+    <string name="draft_failed">保存失败</string>
+    <string name="draft_unreadable">读取失败</string>
+    <string name="draft_confirm">无法读取原草稿，自动保存已暂停。要用当前内容覆盖原草稿吗？</string>
+    <string name="script_preferred">每行一句。默认角色为 %1$s，点头像切换当前行的角色。</string>
+    <string name="clear_confirm">清空所有消息？本地草稿也会更新。</string>
+    <string name="import_confirm">导入后会替换当前对话和本地草稿，继续吗？</string>
 </resources>

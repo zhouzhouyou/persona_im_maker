@@ -45,6 +45,7 @@ internal fun Feed.exportSession(full: Boolean) = ChatSession(
 internal fun FeedEditor(
     feed: Feed,
     current: ChatSession?,
+    project: Draft<*>,
     update: (Feed) -> Unit,
     edit: (Int) -> Unit,
     play: () -> Unit,
@@ -117,7 +118,10 @@ internal fun FeedEditor(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { TextButton(onClick = back) { Text(stringResource(ChatSessionRes.string.feed_chat)) } },
+                title = { Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = back) { Text(stringResource(ChatSessionRes.string.home_back)) }
+                    DraftButton(project)
+                } },
                 actions = {
                     IconButton(enabled = populated, onClick = play) {
                         Icon(MyIconPack.Play, stringResource(ChatSessionRes.string.feed_play))
@@ -164,7 +168,16 @@ internal fun FeedEditor(
                     label = { Text(stringResource(ChatSessionRes.string.feed_name)) })
                 BackgroundParticleSelector(Modifier.weight(1f), feed.background) { update(feed.copy(background = it)) }
             }
-            if (!populated) Text(stringResource(ChatSessionRes.string.feed_empty), Modifier.padding(16.dp))
+            if (!populated) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(ChatSessionRes.string.feed_empty), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { draft = ChatSession("", "", emptyList(), BackgroundParticle.NONE).asItem() }) {
+                        Text(stringResource(ChatSessionRes.string.feed_add))
+                    }
+                    TextButton(onClick = { feedPicker.launch() }) { Text(stringResource(ChatSessionRes.string.feed_load)) }
+                }
+            }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(feed.items, key = { _, item -> item.session.sessionID }) { index, item ->

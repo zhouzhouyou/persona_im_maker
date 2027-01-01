@@ -2,6 +2,21 @@
 
 [Home](../README.md) · [Development](development.md) · [Testing](testing.md)
 
+## Local drafts
+
+The launch screen shows one single chat and one chat list. Edits to a linked
+chat update its list draft immediately, even before returning to the list.
+The selected portrait is the default speaker for new messages and unlabeled
+lines in Quick edit. Phantom Thieves group chats keep the usual self default.
+
+The app writes `chat.pim` and `feed.piml` independently. Desktop stores them
+in `~/.persona-im-maker/`, Android uses the app's private no-backup directory,
+and browsers use the `projects` store in the origin's `persona-im-maker`
+IndexedDB database. The package limits below also apply to local drafts.
+Wait for **Saved** before closing. A read error pauses autosave for the affected
+draft until you confirm replacement. Export a separate copy before clearing
+site data, removing the app or working on a different device.
+
 ## Quick edit and playback
 
 Use **快速编辑 / Quick edit** above the message list to append text in bulk.

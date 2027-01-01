@@ -32,12 +32,17 @@ import com.yuri.persona.im.task.state.ProgressOf
 import com.yuri.persona.im.task.state.TaskState
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEditorView
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEditorViewModel
+import com.yuri.persona_im_maker.chat.session.editor.toSession
+import com.yuri.persona_im_maker.chat.session.editor.editorState
 import com.yuri.persona_im_maker.chat.session.play.ChatSessionView
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 
 sealed interface ChatSessionNavRoute: NavKey
+
+@Serializable
+private data object Home : ChatSessionNavRoute
 
 @Serializable
 data object ChatSessionManage : ChatSessionNavRoute
@@ -74,6 +79,7 @@ data class ChatSessionDisplay(
 private val config = SavedStateConfiguration {
     serializersModule = SerializersModule {
         polymorphic(NavKey::class) {
+            subclass(Home::class, Home.serializer())
             subclass(EditFeedChat::class, EditFeedChat.serializer())
             subclass(PreviewFeed::class, PreviewFeed.serializer())
             subclass(PlayFeedChat::class, PlayFeedChat.serializer())
@@ -85,28 +91,38 @@ private val config = SavedStateConfiguration {
     }
 }
 
-private class FeedWorkspace : androidx.lifecycle.ViewModel() {
-    val feed = mutableStateOf(Feed("", emptyList()))
-    val source = mutableStateOf<ChatSession?>(null)
-    val preview = mutableStateOf<FeedPlayback?>(null)
-}
-
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute = ChatSessionCreate) {
+fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
+    val store = rememberDraftStore()
+    val projects = viewModel { Projects(store, sample) }
+    if (!projects.ready) {
+        LinearProgressIndicator()
+        return
+    }
     val chatSessionRepo = TemporaryMemoryCache
     var revision by remember { mutableIntStateOf(0) }
-
-    val backStack = rememberNavBackStack(config, startDestination)
-    val workspace = viewModel { FeedWorkspace() }
-    var feed by workspace.feed
-    var source by workspace.source
+    val backStack = rememberNavBackStack(config, Home)
+    val feed = projects.list.value
+    val editor = viewModel(key = "single-chat") {
+        ChatSessionEditorViewModel(settings, chatSessionRepo, initialState = projects.single.value.editorState())
+    }
     val linkedEditor = viewModel(key = "feed-chat") { ChatSessionEditorViewModel(settings, chatSessionRepo) }
-    var preview by workspace.preview
+    LaunchedEffect(editor) {
+        editor.state.collect { projects.single.update(it.toSession()) }
+    }
+    LaunchedEffect(linkedEditor) {
+        linkedEditor.state.collect {
+            if (it.linkedId != null && it.linkedId == projects.linkedId) projects.updateLinked(it.toSession())
+        }
+    }
     LaunchedEffect(backStack.lastOrNull()) {
-        if (backStack.lastOrNull() == ChatSessionManage) preview = null
+        if (backStack.lastOrNull() == ChatSessionManage) {
+            projects.preview = null
+            projects.linkedId = null
+        }
         // A restored navigation stack can outlive the in-memory project after process death.
-        while ((backStack.lastOrNull() is PlayFeedChat || backStack.lastOrNull() == PreviewFeed) && preview == null) {
+        while ((backStack.lastOrNull() is PlayFeedChat || backStack.lastOrNull() == PreviewFeed) && projects.preview == null) {
             backStack.removeLastOrNull()
         }
         if ((backStack.lastOrNull() as? EditFeedChat)?.index?.let { it !in feed.items.indices } == true) {
@@ -115,25 +131,16 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
     }
     val playbackScope = rememberCoroutineScope()
     val density = LocalDensity.current
-    fun openFeed(model: ChatSessionEditorViewModel) {
-        source = model.buildChatSession()
-        if (backStack.lastOrNull() is ChatSessionDisplay) backStack.removeLastOrNull()
-        backStack.add(ChatSessionManage)
-    }
-    fun finishChat(index: Int) {
-        if (backStack.lastOrNull() is ChatSessionDisplay) backStack.removeLastOrNull()
-        val row = feed.items.getOrNull(index)
-        if (row != null) {
-            val updated = linkedEditor.buildChatSession().copy(sessionID = row.session.sessionID)
-            feed = feed.copy(items = feed.items.toMutableList().apply { set(index, row.copy(session = updated)) })
-        }
-        backStack.removeLastOrNull()
-    }
     fun goBack() {
-        when (val top = backStack.lastOrNull()) {
-            is EditFeedChat -> finishChat(top.index)
-            else -> backStack.removeLastOrNull()
-        }
+        if (backStack.size > 1) backStack.removeLastOrNull()
+    }
+    fun home() {
+        while (backStack.size > 1) backStack.removeLastOrNull()
+    }
+    fun link(index: Int) {
+        val session = projects.list.value.items[index].session
+        projects.linkedId = session.sessionID
+        linkedEditor.replaceSession(session, linking = true)
     }
     val twoPaneStrategy = rememberTwoPaneSceneStrategy<NavKey>(
         allowTwoPane = (backStack.lastOrNull() as? ChatSessionDisplay)?.layout != PlaybackLayout.FULL_SCREEN
@@ -144,32 +151,45 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
         onBack = ::goBack,
         sceneStrategies = listOf(twoPaneStrategy),
         entryProvider = entryProvider {
+            entry<Home> {
+                ProjectHome(projects, openFeed = { backStack.add(ChatSessionManage) },
+                    openSingle = { backStack.add(ChatSessionEdit(projects.single.value.sessionID)) })
+            }
             entry<ChatSessionManage> {
-                FeedEditor(feed, source, update = { feed = it },
+                FeedEditor(feed, projects.single.value, projects.list, update = projects.list::update,
                     edit = { index ->
-                        linkedEditor.replaceSession(feed.items[index].session)
+                        link(index)
                         backStack.add(EditFeedChat(index))
                     },
                     play = {
-                        preview = FeedPlayback(feed)
+                        projects.preview = FeedPlayback(feed)
                         backStack.add(PreviewFeed)
                     },
-                    back = ::goBack,
+                    back = ::home,
                 )
             }
 
             entry<EditFeedChat>(metadata = TwoPaneScene.twoPane()) { route ->
+                val row = feed.items.getOrNull(route.index) ?: return@entry
+                LaunchedEffect(row.session.sessionID) {
+                    if (projects.linkedId != row.session.sessionID) link(route.index)
+                }
                 ChatSessionEditorView(linkedEditor,
+                    preferred = row.sender,
+                    draft = projects.list,
                     navToPlay = { id, layout, start ->
                         revision++
                         backStack.addSessionDisplayRoute(id, layout, start)
                     },
-                    back = { finishChat(route.index) },
+                    back = {
+                        if (backStack.lastOrNull() is ChatSessionDisplay) goBack()
+                        goBack()
+                    },
                 )
             }
 
             entry<PreviewFeed> {
-                preview?.let { state ->
+                projects.preview?.let { state ->
                     FeedScene(state, Modifier.fillMaxSize(), open = { index ->
                         if (backStack.lastOrNull() == PreviewFeed) {
                             state.open(index, density, playbackScope)
@@ -180,7 +200,7 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
             }
 
             entry<PlayFeedChat> { route ->
-                preview?.let { state ->
+                projects.preview?.let { state ->
                     val chat = state.feed.items[route.index].session
                     val transcript = remember(state, route.index, density, playbackScope) {
                         state.transcripts.getValue(route.index).forHost(density, playbackScope)
@@ -199,21 +219,6 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
                 }
             }
 
-            entry<ChatSessionCreate>(
-                metadata = TwoPaneScene.twoPane()
-            ) {
-                val editor = viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo) }
-                ChatSessionEditorView(
-                    editor,
-                    openFeed = { openFeed(editor) },
-                    navToPlay = { id, layout, start ->
-                        revision++
-                        backStack.addSessionDisplayRoute(id, layout, start)
-                    },
-                    back = { backStack.removeLastOrNull() }
-                )
-            }
-
             entry<ChatSessionDisplay>(
                 metadata = TwoPaneScene.twoPane()
             ) {
@@ -229,16 +234,17 @@ fun ChatSessionNavHost(settings: Settings, startDestination: ChatSessionNavRoute
             entry<ChatSessionEdit>(
                 metadata = TwoPaneScene.twoPane()
             ) {
-                val chatSessionEdit: ChatSessionEdit = it
-                val editor = viewModel { ChatSessionEditorViewModel(settings, chatSessionRepo, chatSessionEdit.sessionID) }
                 ChatSessionEditorView(
-                    editor,
-                    openFeed = { openFeed(editor) },
+                    editor, draft = projects.single,
+                    openFeed = {
+                        if (backStack.lastOrNull() is ChatSessionDisplay) goBack()
+                        backStack.add(ChatSessionManage)
+                    },
                     navToPlay = { id, layout, start ->
                         revision++
                         backStack.addSessionDisplayRoute(id, layout, start)
                     },
-                    back = { backStack.removeLastOrNull() }
+                    back = ::home
                 )
             }
         }

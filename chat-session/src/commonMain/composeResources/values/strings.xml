@@ -118,4 +118,20 @@
     <string name="feed_replace">Replace</string>
     <string name="feed_movie_hint">Open each chat in order and return to the feed after playback.</string>
     <string name="feed_list_hint">Highlight each chat in order.</string>
+    <string name="home_title">Choose a mode</string>
+    <string name="home_feed">Chat list</string>
+    <string name="home_single">Single chat</string>
+    <string name="home_sessions">%1$d chats</string>
+    <string name="home_messages">%1$d messages</string>
+    <string name="home_hint">Each mode saves separately on this device</string>
+    <string name="home_back">Home</string>
+    <string name="draft_save">Save</string>
+    <string name="draft_saving">Saving</string>
+    <string name="draft_saved">Saved</string>
+    <string name="draft_failed">Save failed</string>
+    <string name="draft_unreadable">Read error</string>
+    <string name="draft_confirm">Cannot read the local draft. Autosave is paused. Replace the draft with the current project?</string>
+    <string name="script_preferred">One line per message. The default speaker is %1$s. Tap a portrait to change the current line.</string>
+    <string name="clear_confirm">Clear all messages and update the local draft?</string>
+    <string name="import_confirm">Importing replaces this chat and its local draft. Continue?</string>
 </resources>
