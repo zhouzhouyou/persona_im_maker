@@ -13,29 +13,38 @@ internal expect suspend fun pickMovieDestination(name: String): MovieDestination
 
 /** One self-sized mdat per JPEG allows forward-only writes, including Android content URIs. */
 internal class JpegMovie(private val width: Int, private val height: Int, private val sink: MovieSink) {
-    private val sizes = mutableListOf<Int>()
-    private val durations = mutableListOf<Int>()
+    // Primitive arrays avoid retaining boxed integers for every sample in long recordings.
+    private var sizes = IntArray(256)
+    private var durations = IntArray(256)
+    private var count = 0
+    private var durationRuns = 0
     private var duration = 0L
     private var payload = 0L
 
     suspend fun add(jpeg: ByteArray, millis: Int) {
         require(millis > 0 && jpeg.isNotEmpty())
-        val header = ByteArray(if (sizes.isEmpty()) 28 else 8)
+        val header = ByteArray(if (count == 0) 28 else 8)
         Writer(header).apply {
-            if (sizes.isEmpty()) atom("ftyp") { tag("qt  "); int(0); tag("qt  ") }
+            if (count == 0) atom("ftyp") { tag("qt  "); int(0); tag("qt  ") }
             int(jpeg.size + 8)
             tag("mdat")
         }
         sink.write(header)
         sink.write(jpeg)
-        sizes += jpeg.size
-        durations += millis
+        if (count == sizes.size) {
+            sizes = sizes.copyOf(count * 2)
+            durations = durations.copyOf(count * 2)
+        }
+        if (count == 0 || durations[count - 1] != millis) durationRuns++
+        sizes[count] = jpeg.size
+        durations[count] = millis
+        count++
         duration += millis
         payload += jpeg.size + 8L
     }
 
     suspend fun finish() {
-        check(sizes.isNotEmpty())
+        check(count > 0)
         // Only the sample index remains in memory. No seeking or rereading media data.
         val length = Writer(null).apply { writeIndex() }.position
         val index = ByteArray(length)
@@ -81,18 +90,24 @@ internal class JpegMovie(private val width: Int, private val height: Int, privat
                                 }
                             }
                             atom("stts") {
-                                int(0); int(sizes.size)
-                                durations.forEach { int(1); int(it) }
+                                int(0); int(durationRuns)
+                                var first = 0
+                                while (first < count) {
+                                    var end = first + 1
+                                    while (end < count && durations[end] == durations[first]) end++
+                                    int(end - first); int(durations[first])
+                                    first = end
+                                }
                             }
                             atom("stsc") { int(0); int(1); int(1); int(1); int(1) }
-                            atom("stsz") { int(0); int(0); int(sizes.size); sizes.forEach { int(it) } }
+                            atom("stsz") { int(0); int(0); int(count); repeat(count) { int(sizes[it]) } }
                             val wideOffsets = payload + 20 > 0xffffffffL
                             atom(if (wideOffsets) "co64" else "stco") {
-                                int(0); int(sizes.size)
+                                int(0); int(count)
                                 var offset = 28L // ftyp plus the first mdat header
-                                sizes.forEach { size ->
+                                repeat(count) { i ->
                                     if (wideOffsets) long(offset) else int(offset.toInt())
-                                    offset += size + 8L
+                                    offset += sizes[i] + 8L
                                 }
                             }
                         }

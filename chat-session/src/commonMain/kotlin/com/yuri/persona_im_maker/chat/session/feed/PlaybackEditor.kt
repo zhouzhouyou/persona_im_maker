@@ -43,14 +43,20 @@ internal fun PlaybackEditor(
     // LazyColumn can remeasure during an append. Keep its rows and resolved paths in one snapshot.
     val rows = cards
     val paths = remember(rows) { rows.map { resolver.visits(it.step) } }
-    val visits = remember(paths) { paths.flatten() }
-    val valid = cards.isNotEmpty() && paths.none { it.isEmpty() }
-    val blocked = remember(paths) {
+    // Editing a step does not require expanding all the browse ranges.
+    val visits by remember(rows) { lazy { paths.flatten() } }
+    val valid = remember(rows) { paths.isNotEmpty() && paths.none { it.isEmpty() } }
+    val blocked = remember(rows) {
         paths.indexOfFirst { path ->
-            path.any { visit -> visit.chat?.messages?.any { it is ReplyOptions && it.options.none(String::isNotBlank) } == true }
+            path.singleOrNull()?.chat?.messages?.any { it is ReplyOptions && it.options.none(String::isNotBlank) } == true
         }
     }
-    val missing = if (blocked >= 0) blocked else paths.indexOfFirst { path -> path.any { it.chat?.hasAllReplies(it.replies, hold = it.hold) == false } }
+    val missing = remember(rows) {
+        if (blocked >= 0) blocked else paths.indexOfFirst { path ->
+            path.singleOrNull()?.let { it.chat?.hasAllReplies(it.replies, hold = it.hold) } == false
+        }
+    }
+    val steps = remember(rows) { rows.map { it.step } }
     var editing by remember { mutableStateOf<Editing?>(null) }
     var firstSelection by remember { mutableStateOf<Int?>(null) }
     var preview by remember { mutableStateOf(false) }
@@ -88,7 +94,7 @@ internal fun PlaybackEditor(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(ChatSessionRes.string.feed_script), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            StepFiles(feed, cards.map { it.step }, resolver) { commit(it.map { step -> CardStep(step) }) }
+            StepFiles(feed, steps, resolver) { commit(it.map { step -> CardStep(step) }) }
             EditorAction(MyIconPack.Close, stringResource(ChatSessionRes.string.feed_back), onClick = dismiss)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

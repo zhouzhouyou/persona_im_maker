@@ -62,6 +62,19 @@ class MessageHistoryTest {
         assertEquals(empty, history.restore(next, true))
     }
 
+    @Test fun textEditAfterImageReplacementAlsoEnforcesBudget() {
+        val history = MessageHistory(imageBudget = 4)
+        fun photo(id: String) = UpdateEntries(listOf(ChatSessionEntry(0, ImageMessage(MessageSenderSelf, id))),
+            mapOf(id to ImageAsset(id, "image/png", 1, 1, ByteArray(4))))
+        val first = photo("a")
+        val next = photo("b")
+        val captioned = next.copy(entries = next.entries + snapshot(1).entries)
+        history.record(first, next)
+        history.record(next, captioned)
+        assertSame(next, history.restore(captioned, false))
+        assertFalse(history.canUndo)
+    }
+
     @Test fun restoredQuestionRecoversBothVisitsButReplacementDoesNot() {
         val question = ChatSessionEntry(1, ReplyOptions(listOf("Yes", "No")))
         val steps = listOf(0, 1).map { PlaybackStep("a", replies = mapOf(0 to it)) }

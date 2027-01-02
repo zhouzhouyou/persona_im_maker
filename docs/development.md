@@ -20,7 +20,8 @@ There is currently no iOS target.
 | `task-state` | Progress, success, failure, and cancellation states |
 | `utils` | Platform clipboard and application utilities |
 
-The editor keeps sessions in `TemporaryMemoryCache`. Favorite senders persist
+Each project keeps playback snapshots in `TemporaryMemoryCache` while their
+routes remain on the navigation stack. Favorite senders persist
 through Multiplatform Settings. The feed editor keeps a separate in-memory project.
 JSON supports custom senders, but custom avatar lookup is unfinished.
 

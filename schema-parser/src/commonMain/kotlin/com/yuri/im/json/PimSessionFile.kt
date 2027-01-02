@@ -9,7 +9,9 @@ object PimSessionFile {
     const val MAX_IMAGES = com.yuri.im.schema.ImageAsset.MAX_RESOURCES
     private const val MAX_MANIFEST = 1024 * 1024
 
-    fun encode(session: ChatSession): ByteArray {
+    fun encode(session: ChatSession): ByteArray = archive(session).encode()
+
+    internal fun archive(session: ChatSession): StoredZip.Archive {
         val dto = session.toDto()
         require(dto.images.size <= MAX_IMAGES) { "Too many images" }
         val manifest = JsonSerialUtil.toManifest(dto).encodeToByteArray()
@@ -18,11 +20,13 @@ object PimSessionFile {
         dto.images.forEach { image ->
             entries[image.path] = session.images.getValue(image.id).bytes
         }
-        return StoredZip.encode(entries)
+        return StoredZip.Archive(entries.mapValues { StoredZip.Raw(it.value) })
     }
 
-    fun decode(bytes: ByteArray): ChatSession {
-        val entries = StoredZip.decode(bytes)
+    fun decode(bytes: ByteArray): ChatSession = readSession(StoredZip.Slice(bytes))
+
+    internal fun readSession(bytes: StoredZip.Slice): ChatSession {
+        val entries = StoredZip.read(bytes).mapValues { it.value.copy() }
         val manifest = requireNotNull(entries["session.json"]) { "Missing session.json" }
         require(manifest.size <= MAX_MANIFEST) { "Session manifest is too large" }
         return JsonSerialUtil.fromManifest(manifest.decodeToString(throwOnInvalidSequence = true), entries - "session.json")
@@ -36,9 +40,9 @@ internal object StoredZip {
         repeat(8) { crc = if (crc and 1 != 0) (crc ushr 1) xor 0xedb88320.toInt() else crc ushr 1 }
         crc
     }
-    private fun crc(bytes: ByteArray): Int {
+    private fun crc(bytes: ByteArray, start: Int, size: Int): Int {
         var crc = -1
-        for (byte in bytes) crc = (crc ushr 8) xor crcTable[(crc xor byte.toInt()) and 255]
+        for (i in start until start + size) crc = (crc ushr 8) xor crcTable[(crc xor bytes[i].toInt()) and 255]
         return crc.inv()
     }
     private val imagePath = Regex("images/[A-Za-z0-9_-]{1,80}\\.(png|jpg)")
@@ -52,37 +56,83 @@ internal object StoredZip {
 
     private fun entryLimit(feed: Boolean) = if (feed) 65534 else PimSessionFile.MAX_IMAGES + 1
 
-    fun encode(entries: Map<String, ByteArray>, feed: Boolean = false): ByteArray {
-        require(entries.size <= entryLimit(feed) && entries.keys.all { validPath(it, feed) }) { "Invalid ZIP entries" }
-        val total = 22L + entries.entries.sumOf { (name, bytes) -> 76L + name.encodeToByteArray().size * 2L + bytes.size }
-        require(total <= PimSessionFile.MAX_BYTES) { "Session exceeds 100 MB" }
-        val output = ByteArray(total.toInt())
-        var position = 0
-        fun short(value: Int) { repeat(2) { output[position++] = (value ushr (8 * it)).toByte() } }
-        fun int(value: Int) { repeat(4) { output[position++] = (value ushr (8 * it)).toByte() } }
-        fun data(bytes: ByteArray) { bytes.copyInto(output, position); position += bytes.size }
-        data class Entry(val name: ByteArray, val offset: Int, val size: Int, val crc: Int)
-        val index = entries.map { (name, bytes) ->
-            val entry = Entry(name.encodeToByteArray(), position, bytes.size, crc(bytes))
-            int(0x04034b50); short(20); short(0x800); short(0); short(0); short(33)
-            int(entry.crc); int(entry.size); int(entry.size); short(entry.name.size); short(0)
-            data(entry.name); data(bytes)
-            entry
-        }
-        val centralOffset = position
-        index.forEach { entry ->
-            int(0x02014b50); short(20); short(20); short(0x800); short(0); short(0); short(33)
-            int(entry.crc); int(entry.size); int(entry.size); short(entry.name.size); short(0); short(0)
-            short(0); short(0); int(0); int(entry.offset); data(entry.name)
-        }
-        val centralSize = position - centralOffset
-        int(0x06054b50); short(0); short(0); short(index.size); short(index.size)
-        int(centralSize); int(centralOffset); short(0)
-        check(position == output.size)
-        return output
+    sealed interface Payload {
+        val size: Int
+        fun write(output: ByteArray, start: Int)
     }
 
-    fun decode(bytes: ByteArray, feed: Boolean = false): Map<String, ByteArray> {
+    class Raw(private val bytes: ByteArray) : Payload {
+        override val size get() = bytes.size
+        override fun write(output: ByteArray, start: Int) {
+            bytes.copyInto(output, start)
+        }
+    }
+
+    // Write inner ZIPs into their final location. ZIP offsets are relative to each archive.
+    class Archive(private val entries: Map<String, Payload>, feed: Boolean = false) : Payload {
+        override val size: Int
+
+        init {
+            require(entries.size <= entryLimit(feed) && entries.keys.all { validPath(it, feed) }) { "Invalid ZIP entries" }
+            // Valid paths contain ASCII only.
+            val total = 22L + entries.entries.sumOf { (name, payload) -> 76L + name.length * 2L + payload.size }
+            require(total <= PimSessionFile.MAX_BYTES) { "Session exceeds 100 MB" }
+            size = total.toInt()
+        }
+
+        fun encode() = ByteArray(size).also { write(it, 0) }
+
+        override fun write(output: ByteArray, start: Int) {
+            var position = start
+            fun short(value: Int) { repeat(2) { output[position++] = (value ushr (8 * it)).toByte() } }
+            fun int(value: Int) { repeat(4) { output[position++] = (value ushr (8 * it)).toByte() } }
+            fun data(bytes: ByteArray) { bytes.copyInto(output, position); position += bytes.size }
+            data class Entry(val name: ByteArray, val offset: Int, val size: Int, val crc: Int)
+            val index = entries.map { (name, bytes) ->
+                val entry = Entry(name.encodeToByteArray(), position - start, bytes.size, 0)
+                int(0x04034b50); short(20); short(0x800); short(0); short(0); short(33)
+                val checksumOffset = position
+                int(0); int(entry.size); int(entry.size); short(entry.name.size); short(0)
+                data(entry.name)
+                bytes.write(output, position)
+                val checksum = crc(output, position, entry.size)
+                val end = position + entry.size
+                position = checksumOffset
+                int(checksum)
+                position = end
+                entry.copy(crc = checksum)
+            }
+            val centralOffset = position
+            index.forEach { entry ->
+                int(0x02014b50); short(20); short(20); short(0x800); short(0); short(0); short(33)
+                int(entry.crc); int(entry.size); int(entry.size); short(entry.name.size); short(0); short(0)
+                short(0); short(0); int(0); int(entry.offset); data(entry.name)
+            }
+            val centralSize = position - centralOffset
+            int(0x06054b50); short(0); short(0); short(index.size); short(index.size)
+            int(centralSize); int(centralOffset - start); short(0)
+            check(position == start + size)
+        }
+    }
+
+    fun encode(entries: Map<String, ByteArray>, feed: Boolean = false): ByteArray =
+        Archive(entries.mapValues { Raw(it.value) }, feed).encode()
+
+    class Slice(private val source: ByteArray, private val start: Int = 0, val size: Int = source.size) {
+        operator fun get(index: Int) = source[start + index]
+        fun copyOfRange(from: Int, to: Int) = source.copyOfRange(start + from, start + to)
+        fun copy() = copyOfRange(0, size)
+        fun slice(offset: Int, length: Int): Slice {
+            require(offset >= 0 && length >= 0 && offset <= size - length)
+            return Slice(source, start + offset, length)
+        }
+        fun checksum() = crc(source, start, size)
+    }
+
+    fun decode(bytes: ByteArray, feed: Boolean = false): Map<String, ByteArray> =
+        read(Slice(bytes), feed).mapValues { it.value.copy() }
+
+    fun read(bytes: Slice, feed: Boolean = false): Map<String, Slice> {
         require(bytes.size in 22..PimSessionFile.MAX_BYTES) { "Invalid ZIP size (maximum 100 MB)" }
         fun bounds(position: Int, size: Int) { require(position >= 0 && size >= 0 && position.toLong() + size <= bytes.size) { "Truncated ZIP" } }
         fun short(p: Int): Int { bounds(p, 2); return (bytes[p].toInt() and 255) or ((bytes[p + 1].toInt() and 255) shl 8) }
@@ -98,7 +148,7 @@ internal object StoredZip {
         var position = centralOffset
         var localEnd = 0
         var total = 0L
-        val entries = linkedMapOf<String, ByteArray>()
+        val entries = linkedMapOf<String, Slice>()
         repeat(count) {
             bounds(position, 46)
             require(int(position) == 0x02014b50) { "Invalid ZIP directory entry" }
@@ -128,8 +178,8 @@ internal object StoredZip {
             require(dataEnd <= centralOffset && dataStart <= centralOffset) { "Invalid ZIP entry bounds" }
             if (name == "session.json" || name == "feed.json") require(size <= 1024 * 1024) { "Manifest is too large" }
             else if (!feed) require(size <= com.yuri.im.schema.ImageAsset.MAX_BYTES) { "Image is too large" }
-            val data = bytes.copyOfRange(dataStart.toInt(), dataEnd.toInt())
-            require(crc(data) == checksum) { "ZIP checksum mismatch" }
+            val data = bytes.slice(dataStart.toInt(), size)
+            require(data.checksum() == checksum) { "ZIP checksum mismatch" }
             entries[name] = data
             localEnd = dataEnd.toInt()
             position += 46 + nameSize + extraSize + commentSize

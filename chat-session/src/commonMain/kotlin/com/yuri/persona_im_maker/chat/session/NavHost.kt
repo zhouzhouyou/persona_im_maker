@@ -1,5 +1,6 @@
 package com.yuri.persona_im_maker.chat.session
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,9 +97,10 @@ private val config = SavedStateConfiguration {
 fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     val store = rememberDraftStore()
     val projects = viewModel { Projects(store, sample) }
-    val chatSessionRepo = TemporaryMemoryCache
+    val chatSessionRepo = projects.playback
     var revision by remember { mutableIntStateOf(0) }
     val backStack = rememberNavBackStack(config, Home)
+    SideEffect { chatSessionRepo.retainPlayback(backStack) }
     val feed = projects.list.value
     // Never seed the editor with example messages while the real draft is loading.
     val editor = if (!projects.single.ready) null else viewModel(key = "single-chat") {
@@ -106,16 +108,22 @@ fun ChatSessionNavHost(settings: Settings, sample: ChatSession) {
     }
     val linkedEditor = viewModel(key = "feed-chat") { ChatSessionEditorViewModel(settings, chatSessionRepo) }
     LaunchedEffect(editor) {
-        editor?.state?.collect { projects.single.update(it.toSession()) }
+        editor?.state?.distinctUntilChanged(::sameDraft)?.collect { projects.single.update(it.toSession()) }
     }
     LaunchedEffect(linkedEditor) {
-        linkedEditor.state.collect {
+        linkedEditor.state.distinctUntilChanged(::sameDraft).collect {
             if (it.linkedId != null && it.linkedId == projects.linked?.id) projects.updateLinked(it.toSession(), it.entries)
         }
     }
     LaunchedEffect(backStack.lastOrNull(), projects.list.ready) {
         if (backStack.lastOrNull() == ChatSessionManage) {
             projects.preview = null
+            projects.linked?.let { binding ->
+                // A back action can occur before the collector observes the final edit.
+                val last = linkedEditor.state.value
+                if (last.linkedId == binding.id) projects.updateLinked(last.toSession(), last.entries)
+                linkedEditor.unlink()
+            }
             projects.linked = null
         }
         // A restored navigation stack can outlive the in-memory project after process death.

@@ -4,6 +4,7 @@ import com.yuri.persona_im_maker.chat.session.editor.*
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.random.Random
@@ -34,6 +35,32 @@ class MovieStreamTest {
             movie.finish()
         }
         assertEquals(written, file.length())
+    }
+
+    @Test
+    fun indexPreservesTimingAndOffsetsAcrossBufferGrowth() = runBlocking {
+        var index = byteArrayOf()
+        val movie = JpegMovie(720, 1280, MovieSink { index = it })
+        repeat(600) { i -> movie.add(ByteArray(1 + i % 7), if (i in 250..499) 67 else 50) }
+        movie.finish()
+        fun atom(tag: String): ByteBuffer {
+            val offset = index.toString(Charsets.ISO_8859_1).indexOf(tag)
+            check(offset >= 0)
+            return ByteBuffer.wrap(index, offset + 8, index.size - offset - 8)
+        }
+        val times = atom("stts")
+        assertEquals(listOf(3, 250, 50, 250, 67, 100, 50), List(7) { times.int })
+        val sizes = atom("stsz")
+        assertEquals(0, sizes.int)
+        assertEquals(600, sizes.int)
+        val offsets = atom("stco")
+        assertEquals(600, offsets.int)
+        var offset = 28
+        repeat(600) { i ->
+            assertEquals(1 + i % 7, sizes.int)
+            assertEquals(offset, offsets.int)
+            offset += 9 + i % 7
+        }
     }
 
     @Test

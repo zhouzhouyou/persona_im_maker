@@ -9,6 +9,21 @@ import javax.imageio.ImageIO
 import kotlin.test.*
 
 class ImageProcessingTest {
+    @Test fun cacheSharesSmallImagesButIsolatesImportsWithTheSameId() = runBlocking {
+        val asset = ImageAsset.fromBytes("pic", bytes(image(64, 48), "png"))
+        val replacement = ImageAsset.fromBytes("pic", bytes(image(64, 48, true), "png"))
+        val thumbnail = ImageCache.get(asset, asset.displaySize(256))
+        assertSame(thumbnail, ImageCache.get(asset, asset.displaySize(ImageAsset.DISPLAY_EDGE)))
+        assertNotSame(thumbnail, ImageCache.get(replacement, replacement.displaySize(256)))
+    }
+
+    @Test fun samplingKeepsEnoughPixelsForFinalResize() {
+        assertEquals(8, sampleSize(2048, 256))
+        assertEquals(4, sampleSize(2047, 256))
+        assertEquals(1, sampleSize(128, 256))
+        assertEquals(2, sampleSize(4096, 2048))
+    }
+
     private fun image(width: Int, height: Int, transparent: Boolean = false): BufferedImage {
         val bitmap = BufferedImage(width, height, if (transparent) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
         for (y in 0 until height) for (x in 0 until width) {

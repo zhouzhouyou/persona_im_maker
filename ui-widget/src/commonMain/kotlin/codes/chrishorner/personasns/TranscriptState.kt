@@ -279,6 +279,7 @@ class TranscriptState(
 }
 
 object TranscriptSizes {
+    val MaxPhotoWidth = 520.dp
     val AvatarSize = DpSize(110.dp, 90.dp)
     val EntrySpacing = 16.dp
     val RenMessageCenter = DpOffset(x = 60.dp, y = 28.dp)
@@ -288,7 +289,7 @@ object TranscriptSizes {
     val MaxLineWidth = 60.dp
 
     fun imagePhotoWidth(available: Dp, image: ImageAsset): Dp =
-        minOf(available - 32.dp, 520.dp, 360.dp * image.width.toFloat() / image.height).coerceAtLeast(110.dp)
+        minOf(available - 32.dp, MaxPhotoWidth, 360.dp * image.width.toFloat() / image.height).coerceAtLeast(110.dp)
 
     private fun CacheDrawScope.imageAvatarX(width: Float, image: ImageAsset): Float =
         (imagePhotoWidth(width.toDp(), image).toPx() - 96.dp.toPx()).coerceAtLeast(0f)

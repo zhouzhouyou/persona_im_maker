@@ -32,7 +32,9 @@ internal class MessageHistory(
 
     fun record(before: UpdateEntries, after: UpdateEntries, move: Boolean = false) {
         if (before == after) return
-        if (!move || !grouped) past.addLast(before)
+        val push = !move || !grouped
+        val newImages = push && past.lastOrNull()?.images !== before.images
+        if (push) past.addLast(before)
         grouped = dragging && move
         if (grouped && past.last() == after) {
             // Returning to the original position should not consume an undo.
@@ -42,7 +44,7 @@ internal class MessageHistory(
         future.clear()
         while (past.size > limit) past.removeFirst()
         // Count retained buffers once, without hashing the image bytes.
-        if (before.images !== after.images) {
+        if (newImages && before.images.isNotEmpty()) {
             val seen = mutableMapOf<String, ImageAsset>()
             var bytes = 0L
             for (i in past.lastIndex downTo 0) {

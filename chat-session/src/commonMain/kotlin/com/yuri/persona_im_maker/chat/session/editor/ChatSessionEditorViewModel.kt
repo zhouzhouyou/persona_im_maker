@@ -72,6 +72,8 @@ sealed interface ChatSessionEditorViewEvent : ViewEvent {
         val message: SnackbarMessage?
     ) : ChatSessionEditorViewEvent
 
+    data object Unlink : ChatSessionEditorViewEvent
+
     data class ReplaceSession(val session: ChatSession, val entries: List<ChatSessionEntry>, val linking: Boolean) : ChatSessionEditorViewEvent
 
 }
@@ -136,6 +138,10 @@ private val myReducer = Reducer<ChatSessionEditorViewState, ChatSessionEditorVie
         is ChatSessionEditorViewEvent.UpdateSnackbar -> {
             previousState.copy(snackbarMessage = event.message)
         }
+
+        ChatSessionEditorViewEvent.Unlink -> ChatSessionEditorViewState(
+            id = previousState.id, name = "", favoriteSenders = previousState.favoriteSenders,
+        )
 
         is ChatSessionEditorViewEvent.ReplaceSession -> previousState.copy(
             linkedId = if (event.linking) event.session.sessionID else previousState.linkedId,
@@ -237,22 +243,32 @@ class ChatSessionEditorViewModel(
     }
 
     private fun updateEntries(entries: List<ChatSessionEntry>, image: ImageAsset? = null) {
-        val resources = currentState.images.toMutableMap()
+        val resources = currentState.images
+        if (image == null && resources.isEmpty()) {
+            commit(ChatSessionEditorViewEvent.UpdateEntries(entries, resources))
+            return
+        }
         val existing = image?.let { asset -> resources.values.firstOrNull {
             it.mimeType == asset.mimeType && it.width == asset.width && it.height == asset.height && it.bytes.contentEquals(asset.bytes)
-        } ?: asset.also { resources[it.id] = it } }
-        val content = entries.map { entry ->
+        } }
+        val content = if (existing == null || existing.id == image.id) entries else entries.map { entry ->
             val message = entry.chatMessage
-            if (message is ImageMessage && image != null && message.imageId == image.id)
-                entry.copy(chatMessage = message.copy(imageId = requireNotNull(existing).id)) else entry
+            if (message is ImageMessage && message.imageId == image.id)
+                entry.copy(chatMessage = message.copy(imageId = existing.id)) else entry
         }
-        val used = content.mapNotNull { (it.chatMessage as? ImageMessage)?.imageId }.toSet()
-        val referenced = resources.filterKeys { it in used }
+        val available = if (image != null && existing == null) resources + (image.id to image) else resources
+        val used = content.mapNotNullTo(mutableSetOf()) { (it.chatMessage as? ImageMessage)?.imageId }
+        val referenced = if (available.keys == used) available else available.filterKeys { it in used }
         if (referenced.size > ImageAsset.MAX_RESOURCES || referenced.values.sumOf { it.bytes.size.toLong() } > ImageAsset.MAX_SESSION_BYTES) {
             viewModelScope.launch { toast(getString(ChatSessionRes.string.image_session_limit)) }
             return
         }
         commit(ChatSessionEditorViewEvent.UpdateEntries(content, referenced))
+    }
+
+    internal fun unlink() {
+        history.clear()
+        sendEvent(ChatSessionEditorViewEvent.Unlink)
     }
 
     fun replaceSession(session: ChatSession, linking: Boolean = false): List<ChatSessionEntry> {

@@ -129,6 +129,8 @@ internal fun List<Visit>.movieReplies(): Map<Int, Int> = buildMap {
 /** Resolve stable conversation IDs against the current list only when preparing playback. */
 internal class StepResolver(private val feed: Feed) {
     private val rows = feed.items.withIndex().associate { it.value.session.sessionID to it.index }
+    // Overlapping browse ranges can share the same immutable rows in either direction.
+    private val browseRows by lazy { List(feed.items.size) { Visit(it) } }
     fun item(id: String?) = rows[id]?.let { feed.items[it] }
 
     fun visits(step: PlaybackStep): List<Visit> {
@@ -139,6 +141,7 @@ internal class StepResolver(private val feed: Feed) {
         val from = rows[step.fromId] ?: return emptyList()
         if (from == target) return listOf(Visit(target))
         if (!step.through) return listOf(Visit(from), Visit(target))
-        return (if (from < target) from..target else from downTo target).map { Visit(it) }
+        return if (from < target) browseRows.subList(from, target + 1)
+        else browseRows.subList(target, from + 1).asReversed()
     }
 }

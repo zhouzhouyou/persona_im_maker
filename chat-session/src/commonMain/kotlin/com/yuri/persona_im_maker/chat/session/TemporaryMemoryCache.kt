@@ -1,12 +1,19 @@
 package com.yuri.persona_im_maker.chat.session
 
+import androidx.navigation3.runtime.NavKey
 import com.yuri.im.schema.ChatSession
 import com.yuri.persona.im.task.state.DataOf
 import com.yuri.persona.im.task.state.ErrorOf
 import com.yuri.persona.im.task.state.ResultOf
 
-object TemporaryMemoryCache : ChatSessionRepo {
+internal class TemporaryMemoryCache : ChatSessionRepo {
     private val cache = mutableMapOf<String, ChatSession>()
+
+    fun retainPlayback(backStack: List<NavKey>) {
+        cache.keys.removeAll { id ->
+            backStack.none { it is ChatSessionDisplay && it.sessionID == id }
+        }
+    }
 
     override suspend fun getAll(): ResultOf<List<ChatSession>, Throwable> {
         return DataOf(cache.values.toList())

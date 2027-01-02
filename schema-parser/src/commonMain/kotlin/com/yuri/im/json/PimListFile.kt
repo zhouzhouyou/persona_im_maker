@@ -85,26 +85,26 @@ object PimListFile {
         val steps = feed.steps.map { it.dto() }
         val manifest = Json.encodeToString(Manifest(1, feed.name, feed.background.toDto(), rows, feed.script, steps)).encodeToByteArray()
         require(manifest.size <= 1024 * 1024) { "Feed manifest is too large" }
-        val entries = linkedMapOf("feed.json" to manifest)
+        val entries = linkedMapOf<String, StoredZip.Payload>("feed.json" to StoredZip.Raw(manifest))
         var total = manifest.size.toLong()
         feed.items.forEachIndexed { index, item ->
-            val bytes = PimSessionFile.encode(item.session)
-            total += bytes.size
+            val archive = PimSessionFile.archive(item.session)
+            total += archive.size
             require(total <= PimSessionFile.MAX_BYTES) { "Feed exceeds 100 MB" }
-            entries[rows[index].path] = bytes
+            entries[rows[index].path] = archive
         }
-        return StoredZip.encode(entries, feed = true)
+        return StoredZip.Archive(entries, feed = true).encode()
     }
 
     fun decode(bytes: ByteArray): Feed {
-        val entries = StoredZip.decode(bytes, feed = true)
+        val entries = StoredZip.read(StoredZip.Slice(bytes), feed = true)
         val json = requireNotNull(entries["feed.json"]) { "Missing feed.json" }
-        val manifest = Json.decodeFromString<Manifest>(json.decodeToString(throwOnInvalidSequence = true))
+        val manifest = Json.decodeFromString<Manifest>(json.copy().decodeToString(throwOnInvalidSequence = true))
         require(manifest.formatVersion == 1) { "Unsupported feed version" }
         val paths = manifest.items.map { it.path }.toSet()
         require(paths.size == manifest.items.size && paths == entries.keys - "feed.json") { "Invalid session references" }
         val items = manifest.items.map { row ->
-            FeedItem(PimSessionFile.decode(entries.getValue(row.path)), row.sender.toMessageSender(),
+            FeedItem(PimSessionFile.readSession(entries.getValue(row.path)), row.sender.toMessageSender(),
                 row.summary, row.month, row.day, Weekday.valueOf(row.weekday), FeedStatus.valueOf(row.status))
         }
         val steps = manifest.steps.map { it.model() }
