@@ -21,6 +21,13 @@ class PimSessionFileTest {
         val feed = Feed("旅行", listOf(row, row.copy(sender = MessageSenderSelf, status = FeedStatus.READ)), BackgroundParticle.SNOWFLAKE)
         val bytes = PimListFile.encode(feed)
         assertEquals(feed, PimListFile.decode(bytes))
+        val nested = StoredZip.decode(bytes, feed = true)
+        assertContentEquals(PimSessionFile.encode(row.session), nested.getValue("sessions/1.pim"))
+        val corrupt = nested.getValue("sessions/1.pim").copyOf().apply { this[50] = (this[50] + 1).toByte() }
+        // Rebuild the outer checksum so the inner reader must detect the damage.
+        assertFailsWith<IllegalArgumentException> {
+            PimListFile.decode(StoredZip.encode(nested + ("sessions/1.pim" to corrupt), feed = true))
+        }
         val scripted = feed.copy(script = "2-1 → 打开 2:1-3 → 返回")
         assertEquals(scripted, PimListFile.decode(PimListFile.encode(scripted)))
         val steps = listOf(PlaybackStep("test-session", replies = mapOf(3 to 1)), PlaybackStep("test-session", open = false, fromId = "test-session"))

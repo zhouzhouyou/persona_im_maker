@@ -9,6 +9,9 @@ data class ImageInfo(val mimeType: String, val width: Int, val height: Int, val 
 
 /** Binary resource. Equality compares content, including image bytes. */
 class ImageAsset(val id: String, val mimeType: String, val width: Int, val height: Int, val bytes: ByteArray) {
+    /** Identity for decoded-image caches. Holding this key does not retain the encoded bytes. */
+    val cacheKey = Any()
+
     fun validate(): ImageAsset {
         require(validId.matches(id)) { "Invalid image ID" }
         val info = inspect(bytes)

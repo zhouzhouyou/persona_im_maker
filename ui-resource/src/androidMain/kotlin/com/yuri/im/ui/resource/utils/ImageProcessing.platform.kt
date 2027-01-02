@@ -1,5 +1,8 @@
 package com.yuri.im.ui.resource.utils
 
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,8 +14,7 @@ import java.io.ByteArrayOutputStream
 
 internal actual suspend fun processImage(bytes: ByteArray, info: ImageInfo): ByteArray {
     val options = BitmapFactory.Options().apply {
-        inSampleSize = 1
-        while (maxOf(info.width, info.height) / inSampleSize > 4096) inSampleSize *= 2
+        inSampleSize = sampleSize(maxOf(info.width, info.height), ImageAsset.DISPLAY_EDGE)
     }
     val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)) { "Cannot decode image" }
     try {
@@ -40,4 +42,11 @@ internal actual suspend fun processImage(bytes: ByteArray, info: ImageInfo): Byt
             return stream.toByteArray()
         } finally { output.recycle() }
     } finally { bitmap.recycle() }
+}
+
+internal actual fun ImageAsset.decodeSampled(size: IntSize): ImageBitmap {
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize(maxOf(width, height), maxOf(size.width, size.height))
+    }
+    return requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)).asImageBitmap()
 }

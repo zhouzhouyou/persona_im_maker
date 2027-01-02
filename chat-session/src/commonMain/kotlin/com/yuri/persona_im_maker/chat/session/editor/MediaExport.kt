@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
+import codes.chrishorner.personasns.TranscriptSizes
 import codes.chrishorner.personasns.TranscriptState
 import codes.chrishorner.personasns.rememberTranscriptState
 import com.yuri.im.schema.*
@@ -22,7 +23,8 @@ import com.yuri.persona_im_maker.chat.session.feed.runScript
 import com.yuri.persona_im_maker.chat.session.play.PlaybackScene
 import com.yuri.persona_im_maker.chat.session.play.messageDuration
 import kotlinx.coroutines.*
-import org.jetbrains.compose.resources.decodeToImageBitmap
+import com.yuri.im.ui.resource.utils.decodeForDisplay
+import com.yuri.im.ui.resource.utils.displaySize
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -35,12 +37,16 @@ internal data class MediaRequest(
     val feed: Feed? = null,
     val visits: List<Visit> = emptyList(),
     val resolution: VideoSize = VideoSize.Default,
-)
+) {
+    // Compose hashes movable keys. Keep image byte arrays out of that per-frame work.
+    val captureKey = Any()
+}
 
 private const val WIDTH = 720
 private const val MAX_HEIGHT = 32000
 internal data class VideoSize(val width: Int, val height: Int) {
     val valid get() = width in 128..8192 && height in 128..8192 && width.toLong() * height <= 16_000_000
+    val photoEdge get() = minOf(width, with(density) { TranscriptSizes.MaxPhotoWidth.roundToPx() })
     val density get() = Density(minOf(width / 360f, height / 480f))
     override fun toString() = "$width × $height"
 
@@ -82,26 +88,26 @@ internal fun MediaExport(
     )
 }
 
-private suspend fun preparePhotos(
+internal suspend fun preparePhotos(
     session: ChatSession,
     messages: List<ChatMessage> = session.messages,
     cached: Map<String, ImageBitmap> = emptyMap(),
     targetWidth: Int = WIDTH,
 ): Map<String, ImageBitmap> = withContext(Dispatchers.Default) {
     var pixels = 0L
-    messages.filterIsInstance<ImageMessage>().map { it.imageId }.distinct().associateWith { id ->
+    val prepared = mutableMapOf<String, ImageBitmap>()
+    for (message in messages) {
+        if (message !is ImageMessage || message.imageId in prepared) continue
         ensureActive()
-        cached[id]?.let { return@associateWith it }
+        val id = message.imageId
         val asset = session.images.getValue(id)
-        val ratio = minOf(1f, targetWidth.toFloat() / maxOf(asset.width, asset.height))
-        val size = IntSize((asset.width * ratio).toInt().coerceAtLeast(1), (asset.height * ratio).toInt().coerceAtLeast(1))
+        val bitmap = cached[id]
+        val size = if (bitmap != null) IntSize(bitmap.width, bitmap.height) else asset.displaySize(targetWidth)
         pixels += size.width.toLong() * size.height
         if (pixels > 16_000_000) throw MediaTooLarge()
-        val source = asset.bytes.decodeToImageBitmap()
-        if (ratio == 1f) source else ImageBitmap(size.width, size.height).also {
-            Canvas(it).drawImageRect(source, dstSize = size, paint = Paint().apply { filterQuality = FilterQuality.Medium })
-        }
+        prepared[id] = bitmap ?: asset.decodeForDisplay(size)
     }
+    prepared
 }
 
 /** Record the actual Compose subtree without displaying its pixels or capturing editor controls. */
@@ -112,7 +118,7 @@ private fun MediaCapture(
     failed: (String) -> Unit,
     videoSaved: () -> Unit,
     imageReady: (ByteArray) -> Unit,
-) = key(request) {
+) = key(request.captureKey) {
     val resolution = request.resolution
     val exportDensity = resolution.density
     CompositionLocalProvider(LocalDensity provides exportDensity) {
@@ -190,10 +196,11 @@ private fun MediaCapture(
                         photos = emptyMap()
                         suspend fun recordChat(chat: RecordedChat, onMessage: (Int) -> Unit) {
                             val messages = chat.session.messages
+                            val photoEdge = resolution.photoEdge
                             recordPlayback(chat, request.speed, onMessage, movie, ::capture) { index ->
                                 // Retain the viewport plus two rows, including for very long feeds.
                                 val first = (index - (resolution.height / (90 * exportDensity.density)).toInt() - 2).coerceAtLeast(0)
-                                photos = preparePhotos(chat.session, messages.subList(first, index + 1), photos.orEmpty(), resolution.width)
+                                photos = preparePhotos(chat.session, messages.subList(first, index + 1), photos.orEmpty(), photoEdge)
                             }
                         }
                         if (feed == null) {

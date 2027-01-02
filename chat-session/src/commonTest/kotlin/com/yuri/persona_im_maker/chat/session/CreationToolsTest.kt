@@ -179,6 +179,19 @@ class CreationToolsTest {
     }
 
     @Test
+    fun overlappingBrowseStepsShareRowsAndPreserveDirection() {
+        val rows = List(8) { FeedItem(ChatSession("$it", "", emptyList(), BackgroundParticle.NONE), sender) }
+        val resolver = StepResolver(Feed("", rows))
+        val step = PlaybackStep("7", open = false, fromId = "1")
+        val forward = resolver.visits(step)
+        val backward = resolver.visits(step.copy(sessionId = "2", fromId = "6"))
+        assertEquals((1..7).toList(), forward.map { it.row })
+        assertEquals((6 downTo 2).toList(), backward.map { it.row })
+        assertSame(forward[5], backward.first())
+        assertEquals(listOf(1, 7), resolver.visits(step.copy(through = false)).map { it.row })
+    }
+
+    @Test
     fun suspendedBrowserFramesDoNotExtendTheMovie() {
         val clock = RecordingClock()
         assertEquals(0L, clock.tick(100))

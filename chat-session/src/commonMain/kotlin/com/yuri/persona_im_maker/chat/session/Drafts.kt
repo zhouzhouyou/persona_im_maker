@@ -7,6 +7,7 @@ import com.yuri.im.json.PimListFile
 import com.yuri.im.json.PimSessionFile
 import com.yuri.im.schema.*
 import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEntry
+import com.yuri.persona_im_maker.chat.session.editor.ChatSessionEditorViewState
 import com.yuri.persona_im_maker.chat.session.feed.FeedPlayback
 import com.yuri.persona_im_maker.chat.session.feed.bindLegacySteps
 import kotlinx.coroutines.*
@@ -84,6 +85,11 @@ internal class Draft<T : Any>(
     }
 }
 
+// Ignore transient UI changes before rebuilding message lists and linked playback steps.
+internal fun sameDraft(a: ChatSessionEditorViewState, b: ChatSessionEditorViewState) =
+    a.entries === b.entries && a.images === b.images && a.linkedId == b.linkedId &&
+        a.id == b.id && a.name == b.name && a.backgroundParticle == b.backgroundParticle
+
 /** Keep answers bound to the original question and position for this editor visit.
  * Restoring the entry via undo reinstates its choices, including different answers on repeat visits. */
 internal class LinkedReplies(
@@ -92,7 +98,9 @@ internal class LinkedReplies(
     private val prompts = entries.withIndex().filter { it.value.chatMessage is ReplyOptions }
         .associate { it.index to it.value }
 
-    fun stepsFor(entries: List<ChatSessionEntry>): List<PlaybackStep> = original.map { step ->
+    private val hasAnswers = original.any { it.sessionId == id && it.replies.isNotEmpty() }
+
+    fun stepsFor(entries: List<ChatSessionEntry>): List<PlaybackStep> = if (!hasAnswers) original else original.map { step ->
         if (step.sessionId != id || step.replies.isEmpty()) step
         else step.copy(replies = step.replies.filterKeys { position ->
             prompts[position]?.let { it == entries.getOrNull(position) } == true
@@ -105,6 +113,7 @@ internal fun listDraft(store: DraftStore) = Draft(
 )
 
 internal class Projects(store: DraftStore, sample: ChatSession) : ViewModel() {
+    val playback = TemporaryMemoryCache()
     val single = Draft("chat.pim", sample, store, PimSessionFile::decode, PimSessionFile::encode)
     val list = listDraft(store)
     var preview by mutableStateOf<FeedPlayback?>(null)

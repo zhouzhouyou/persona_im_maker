@@ -65,13 +65,11 @@ kotlin {
             }
         }
 
-        jvmMain.dependencies {
-
+        // All non-Android targets use the same Skia decoder.
+        listOf(jvmMain, jsMain, wasmJsMain).forEach {
+            it.get().kotlin.srcDir("src/skiaMain/kotlin")
         }
 
-        androidMain.dependencies {
-
-        }
     }
 }
 
