@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,6 +15,9 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import codes.chrishorner.personasns.Entry
 import codes.chrishorner.personasns.LineCoordinates
 import codes.chrishorner.personasns.Reply
+import com.yuri.im.schema.BackgroundParticle
+import com.yuri.im.schema.ChatSession
+import com.yuri.persona_im_maker.chat.session.play.ChatSessionView
 import com.yuri.im.schema.EmotionMarker
 import com.yuri.im.schema.ReplyOptions
 import com.yuri.persona_im_maker.chat.session.play.onPlaybackKey
@@ -49,6 +55,31 @@ class ReplyOptionKeyboardTest {
 
         assertEquals(1, selectedOption.value)
         assertEquals(false, playbackAdvanced)
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun arrowKeysMoveFromClickedOptionAfterHighlightChanges() = runComposeUiTest {
+        val session = ChatSession("test", "", listOf(
+            ReplyOptions(listOf("Option one", "Option two", "Option three"))
+        ), BackgroundParticle.NONE)
+        mainClock.autoAdvance = false
+        setContent { ChatSessionView(session, {}) }
+        mainClock.advanceTimeBy(1000)
+
+        onRoot().performKeyInput { keyDown(Key.DirectionUp); keyUp(Key.DirectionUp) }
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("Option two").performMouseInput { click() }
+        for (key in listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionUp, Key.Enter)) {
+            mainClock.advanceTimeBy(100)
+            onRoot().performKeyInput {
+                keyDown(key)
+                keyUp(key)
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Option three").assertExists()
+        onNodeWithText("Option two").assertDoesNotExist()
     }
 
     private fun replyOptionsEntry() = Entry(

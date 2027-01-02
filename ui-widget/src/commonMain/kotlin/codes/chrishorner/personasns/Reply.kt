@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
@@ -51,43 +52,27 @@ fun Reply(
     val keyboardListenerModifier = if (!interactive) {
         Modifier
     } else {
-        Modifier.onKeyEvent(
-            onKeyEvent = {
-                if (it.type != KeyEventType.KeyUp) {
-                    return@onKeyEvent false
-                }
-
-                when (it.key) {
-                    Key.DirectionUp -> {
-                        if (currentIndex > 0) {
-                            currentIndex--
-                        } else {
-                            currentIndex = optionCount - 1
+        // Keep focus on the list when switching highlights replaces the clicked text.
+        Modifier
+            .focusRequester(focusRequester)
+            .onPreviewKeyEvent { event ->
+                when (event.key) {
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        // Consume key down too, before Compose moves focus to another control.
+                        if (event.type == KeyEventType.KeyUp && optionCount > 0) {
+                            val step = if (event.key == Key.DirectionUp) -1 else 1
+                            currentIndex = (currentIndex + step + optionCount) % optionCount
                         }
                         true
                     }
-                    Key.DirectionDown -> {
-                        if (currentIndex < optionCount - 1) {
-                            currentIndex++
-                        } else {
-                            currentIndex = 0
-                        }
+                    Key.Enter, Key.Spacebar -> {
+                        if (event.type == KeyEventType.KeyUp) selectOption(currentIndex)
                         true
                     }
-                    Key.Enter -> {
-                        selectOption(currentIndex)
-                        true
-                    }
-                    Key.Spacebar -> {
-                        selectOption(currentIndex)
-                        true
-                    }
-                    else -> {
-                        false
-                    }
+                    else -> false
                 }
             }
-        )
+            .focusable()
     }
 
     Box(
@@ -122,7 +107,7 @@ fun Reply(
                 }
                 .alpha(entry.messageTextAlpha.value)
                 .padding(start = 44.dp, top = 20.dp, end = 40.dp, bottom = 20.dp)
-                .then(if (!interactive) Modifier else Modifier.focusRequester(focusRequester).focusable().then(keyboardListenerModifier))
+                .then(keyboardListenerModifier)
         ) {
             if (determined) {
                 Text(
@@ -135,7 +120,7 @@ fun Reply(
 
                 options.options.forEachIndexed { index, string ->
                     val highlighted = index == (if (interactive) currentIndex else highlightedOption)
-                    val optionModifier = if (!interactive) Modifier else Modifier.clickable(
+                    val optionModifier = if (!interactive) Modifier else Modifier.focusProperties { canFocus = false }.clickable(
                         onClick = {
                             if (highlighted) selectOption(index)
                             else {
@@ -145,7 +130,7 @@ fun Reply(
                         },
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ).focusRequester(focusRequester).focusable().then(keyboardListenerModifier)
+                    )
                     if (highlighted) {
                         DynamicQuadBackgroundText(string, modifier = optionModifier)
                     } else {
